@@ -21,45 +21,45 @@ router = Router()
 
 # --- Обработчики кнопок ---
 @router.callback_query(lambda c: c.data == "cancel_creation")
-async def cancel_creation(callback: types.CallbackQuery, state: FSMContext):
+async def cancel_creation(callback: types.CallbackQuery, state: FSMContext, t):
     """Отменяет создание задачи и возвращает в главное меню."""
     await MessageManager.clear_all_and_state(callback.message, state)
     await MessageManager.send_and_delete(
         callback.message,
-        "❌ Создание задачи отменено. Возвращаюсь в меню...",
+        t("callbacks.creation_cancelled"),
         delay=2
     )
     # Показываем меню новым сообщением
-    await show_main_menu(callback.message, state)
+    await show_main_menu(callback.message, state, t)
     await callback.answer()
 
 
 @router.callback_query(lambda c: c.data.startswith("complete_task_"))
-async def complete_task(callback: types.CallbackQuery, state: FSMContext, db: AsyncSession,):
+async def complete_task(callback: types.CallbackQuery, state: FSMContext, db: AsyncSession, t):
     # TODO: Для себя! middleware в main.py перед роутами, в middleware мы и создаем ключ db и передаем сессию
     """Отмечает задачу как выполненную."""
     task_id = int(callback.data.split("_")[2])
 
     user = await get_user_by_chat_id_or_username(db, callback.from_user.id)
     if not user:
-        await callback.answer("❌ Пользователь не найден.", show_alert=True)
+        await callback.answer(t("errors.user_not_found"), show_alert=True)
         return
 
     # Находим задачу
     task = await get_task_by_id(db, task_id)
 
     if not task:
-        await callback.answer("❌ Задача не найдена.", show_alert=True)
+        await callback.answer(t("tasks.not_found_alert"), show_alert=True)
         return
 
     # Проверяем, что задача не на проверке и не выполнена
     if task.status in [TaskStatusEnum.review, TaskStatusEnum.completed]:
-        await callback.answer("❌ Задача уже на проверке или выполнена.", show_alert=True)
+        await callback.answer(t("callbacks.task_already_review_or_done"), show_alert=True)
         return
 
     # Проверяем, что пользователь — создатель или исполнитель
     if task.created_by_id != user.id and task.assignee_id != user.id:
-        await callback.answer("❌ Нет прав.", show_alert=True)
+        await callback.answer(t("errors.no_permission"), show_alert=True)
         return
 
     # --- Логика проверки выполнения задачи ---
@@ -69,9 +69,9 @@ async def complete_task(callback: types.CallbackQuery, state: FSMContext, db: As
         task.completed_at = datetime.now()
         await db.commit()
         # Редактируем изначальное сообщение кнопки выполнить в списке задач
-        await callback.message.edit_text(callback.message.text + "\n\n✅ Задача выполнена!", reply_markup=None)
+        await callback.message.edit_text(callback.message.text + "\n\n" + t("callbacks.task_completed_suffix"), reply_markup=None)
         # TODO: Проверить 👇
-        await callback.answer("✅ Задача выполнена!")
+        await callback.answer(t("callbacks.task_completed_alert"))
 
     elif task.assignee_id == user.id:
         # Переключаем состояние
@@ -79,25 +79,24 @@ async def complete_task(callback: types.CallbackQuery, state: FSMContext, db: As
         await state.set_state(CommentStates.waiting_for_comment)
 
         # Редактируем сообщение, чтобы убрать кнопки
-        await callback.message.edit_text("В качестве подтверждения выполнения задачи укажите:\n"
-                                         "текстовый комментарий, либо прикрепите файл.\n", reply_markup=None)
+        await callback.message.edit_text(t("callbacks.completion_comment_prompt"), reply_markup=None)
         await callback.answer()
 
 
 # --- Новая логика подтверждения выполнения задач ---
 @router.callback_query(lambda c: c.data.startswith("approve_task_"))
-async def approve_task(callback: types.CallbackQuery, state: FSMContext, db: AsyncSession,):
+async def approve_task(callback: types.CallbackQuery, state: FSMContext, db: AsyncSession, t):
     task_id = int(callback.data.split("_")[2])
 
     # task = await get_task_by_id(db, task_id)  # Меняем на get_task_with_assignee чтобы жадно подгружать и использовать created_by
     task = await get_task_with_assignee(db, task_id)
     if not task:
-        await callback.answer("❌ Задача не найдена.", show_alert=True)
+        await callback.answer(t("tasks.not_found_alert"), show_alert=True)
         return
 
     # Проверка, что нажал создатель
     if str(task.created_by.telegram_chat_id) != str(callback.from_user.id):
-        await callback.answer("❌ Нет прав.", show_alert=True)
+        await callback.answer(t("errors.no_permission"), show_alert=True)
         return
 
     # Утверждаем задачу
@@ -105,25 +104,30 @@ async def approve_task(callback: types.CallbackQuery, state: FSMContext, db: Asy
     task.completed_at = datetime.now()
     await db.commit()
 
-    # Уведомляем исполнителя
+    # Уведомляем исполнителя - на его языке
     assignee = await db.get(User, task.assignee_id)
     if assignee:
+        from app.bot.i18n import get_text
         await bot.send_message(
             chat_id=assignee.telegram_chat_id,
-            text=f"✅ Задача '{task.title}' утверждена и закрыта!"
+            text=get_text(
+                assignee.language,
+                "callbacks.task_approved_notification",
+                title=task.title,
+            )
         )
 
     await MessageManager.send_and_delete(
         callback.message,
-        "✅ Задача утверждена и закрыта!",
+        t("callbacks.task_approved_alert"),
         delay=3
     )
-    await show_main_menu(callback.message, state)
+    await show_main_menu(callback.message, state, t)
     await callback.answer()
 
 
 @router.callback_query(lambda c: c.data.startswith("rework_task_"))
-async def rework_task(callback: types.CallbackQuery, state: FSMContext):
+async def rework_task(callback: types.CallbackQuery, state: FSMContext, t):
     """Запрашивает комментарий для доработки."""
     task_id = int(callback.data.split("_")[2])
 
@@ -134,18 +138,18 @@ async def rework_task(callback: types.CallbackQuery, state: FSMContext):
     await state.set_state(CommentStates.waiting_for_comment)
 
     # Редактируем сообщение, чтобы убрать кнопки
-    await callback.message.edit_text(callback.message.text + "\n\n📝 Напишите причину доработки:", reply_markup=None)
+    await callback.message.edit_text(callback.message.text + "\n\n" + t("callbacks.rework_comment_prompt"), reply_markup=None)
     await callback.answer()
 
 
 @router.callback_query(lambda c: c.data.startswith("delete_task_"))
-async def delete_task_callback(callback: types.CallbackQuery, db: AsyncSession,):
+async def delete_task_callback(callback: types.CallbackQuery, db: AsyncSession, t):
     """Удаляет задачу."""
     task_id = int(callback.data.split("_")[2])
 
     user = await get_user_by_chat_id_or_username(db, callback.from_user.id)
     if not user:
-        await callback.answer("❌ Пользователь не найден.", show_alert=True)
+        await callback.answer(t("errors.user_not_found"), show_alert=True)
         return
 
     # Удаляем задачу
@@ -153,20 +157,20 @@ async def delete_task_callback(callback: types.CallbackQuery, db: AsyncSession,)
 
     if success:
         await callback.message.edit_text(
-            callback.message.text + "\n\n🗑️ Задача удалена.",
+            callback.message.text + "\n\n" + t("callbacks.task_deleted_suffix"),
             reply_markup=None
         )
-        await callback.answer("🗑️ Задача удалена!")
+        await callback.answer(t("callbacks.task_deleted_alert"))
     else:
-        await callback.answer("❌ Не удалось удалить задачу.", show_alert=True)
+        await callback.answer(t("callbacks.task_delete_failed"), show_alert=True)
 
 
 @router.callback_query(CreateTaskStates.waiting_for_assignee_confirm)
-async def process_assignee_confirm(callback: types.CallbackQuery, state: FSMContext, db: AsyncSession,):
+async def process_assignee_confirm(callback: types.CallbackQuery, state: FSMContext, db: AsyncSession, t):
     """Обрабатывает подтверждение или отмену назначения."""
     if callback.data == "assign_cancel":
-        await callback.message.edit_text("❌ Назначение отменено.")
-        await callback.message.answer("Введите другого исполнителя или '-' для пропуска.")
+        await callback.message.edit_text(t("callbacks.assign_cancelled"))
+        await callback.message.answer(t("callbacks.assign_cancelled_hint"))
         await state.set_state(CreateTaskStates.waiting_for_assignee_input)
         await callback.answer()
         return
@@ -177,10 +181,10 @@ async def process_assignee_confirm(callback: types.CallbackQuery, state: FSMCont
 
         if data.get("assignee_candidate_id") == assignee_id:
             await state.update_data(assignee_id=assignee_id)
-            await callback.message.edit_text("✅ Исполнитель назначен!")
-            await finalize_task_creation(callback.message, state, db)
+            await callback.message.edit_text(t("callbacks.assign_confirmed"))
+            await finalize_task_creation(callback.message, state, db, t)
         else:
-            await callback.message.edit_text("⚠️ Ошибка: выбранный пользователь не совпадает. Попробуйте снова.")
+            await callback.message.edit_text(t("callbacks.assign_mismatch"))
             await state.set_state(CreateTaskStates.waiting_for_assignee_input)
 
         await callback.answer()
@@ -189,13 +193,13 @@ async def process_assignee_confirm(callback: types.CallbackQuery, state: FSMCont
 
 # --- Новые обработчики ---
 @router.callback_query(lambda c: c.data.startswith("assignee_fast_"))
-async def assignee_fast_selected(callback: types.CallbackQuery, state: FSMContext, db: AsyncSession,):
+async def assignee_fast_selected(callback: types.CallbackQuery, state: FSMContext, db: AsyncSession, t):
     """Выбор частого исполнителя."""
     user_id = int(callback.data.split("_")[2])
 
     user = await get_user_by_chat_id_or_username(db, chat_id=user_id)
     if not user:
-        await callback.answer("❌ Пользователь не найден.", show_alert=True)
+        await callback.answer(t("errors.user_not_found"), show_alert=True)
         return
 
     await state.update_data(
@@ -205,9 +209,10 @@ async def assignee_fast_selected(callback: types.CallbackQuery, state: FSMContex
 
     await state.set_state(CreateTaskStates.waiting_for_assignee_confirm)
     await callback.message.edit_text(
-        f"👤 Найден пользователь: {user.username or user.first_name} (ID: {user.telegram_chat_id})\n"
-        "Назначить его исполнителем?",
-        reply_markup=get_confirm_keyboard(user.id)
+        t("tasks.assignee_found",
+          name=user.username or user.first_name,
+          chat_id=user.telegram_chat_id),
+        reply_markup=get_confirm_keyboard(user.id, t)
     )
     await callback.answer()
 
@@ -218,40 +223,42 @@ async def accept_task(
         callback: types.CallbackQuery,
         state: FSMContext,
         db: AsyncSession,
+        t,
 ):
     task_id = int(callback.data.split("_")[2])
 
     task = await get_task_by_id(db, task_id)
     if not task:
-        await callback.answer("❌ Задача не найдена", show_alert=True)
+        await callback.answer(t("tasks.not_found_alert"), show_alert=True)
         return
 
     user = await get_user_by_chat_id_or_username(db, chat_id=str(callback.from_user.id))
     if not user:
-        await callback.answer("❌ Пользователь не найден", show_alert=True)
+        await callback.answer(t("errors.user_not_found"), show_alert=True)
         return
 
     task.status = TaskStatusEnum.in_progress
     await db.commit()
 
-    # Уведомляем создателя
+    # Уведомляем создателя - на его языке
     creator = await db.get(User, task.created_by_id)
     if creator:
+        from app.bot.i18n import get_text
         await bot.send_message(
             chat_id=creator.telegram_chat_id,
-            text=(
-                f"✅ Исполнитель {user.username or user.first_name or str(user.telegram_chat_id)} принял задачу!\n\n"
-                f"📝 {task.title}\n"
-                f"🆔 ID: {task.id}\n\n"
-                f"Теперь можно отслеживать выполнение."
+            text=get_text(
+                creator.language,
+                "callbacks.task_accepted_notification",
+                name=user.username or user.first_name or str(user.telegram_chat_id),
+                title=task.title,
+                task_id=task.id,
             ),
         )
 
     # Редактируем сообщение + кнопка возврата
     await callback.message.edit_text(
-        f"✅ Вы приняли задачу: {task.title}\n\n"
-        f"Используйте /my_tasks для управления.",
-        reply_markup=get_return_keyboard(),
+        t("callbacks.task_accepted_by_you", title=task.title),
+        reply_markup=get_return_keyboard(t),
     )
 
 
@@ -260,57 +267,60 @@ async def decline_task(
         callback: types.CallbackQuery,
         state: FSMContext,
         db: AsyncSession,
+        t,
 ):
     task_id = int(callback.data.split("_")[2])
 
     task = await get_task_by_id(db, task_id)
     if not task:
-        await callback.answer("❌ Задача не найдена", show_alert=True)
+        await callback.answer(t("tasks.not_found_alert"), show_alert=True)
         return
 
     user = await get_user_by_chat_id_or_username(db, chat_id=str(callback.from_user.id))
     if not user:
-        await callback.answer("❌ Пользователь не найден", show_alert=True)
+        await callback.answer(t("errors.user_not_found"), show_alert=True)
         return
 
     task.status = TaskStatusEnum.cancelled
     task.completed_at = datetime.now()
     await db.commit()
 
-    # Уведомляем создателя
+    # Уведомляем создателя - на его языке
     creator = await db.get(User, task.created_by_id)
     if creator:
+        from app.bot.i18n import get_text
         await bot.send_message(
             chat_id=creator.telegram_chat_id,
-            text=(
-                f"❌ Исполнитель {user.username or user.first_name or str(user.telegram_chat_id)} отказался от задачи\n\n"
-                f"📝 {task.title}\n"
-                f"🆔 ID: {task.id}\n\n"
-                f"Вы можете назначить другого исполнителя."
+            text=get_text(
+                creator.language,
+                "callbacks.task_declined_notification",
+                name=user.username or user.first_name or str(user.telegram_chat_id),
+                title=task.title,
+                task_id=task.id,
             ),
         )
 
     # ✅ Редактируем сообщение + кнопка возврата
     await callback.message.edit_text(
-        f"❌ Вы отказались от задачи: {task.title}",
-        reply_markup=get_return_keyboard(),
+        t("callbacks.task_declined_by_you", title=task.title),
+        reply_markup=get_return_keyboard(t),
     )
 
 
 # --- Перевод задачи ---
 @router.callback_query(lambda c: c.data.startswith("translate_task_"))
-async def translate_task(callback: types.CallbackQuery, state: FSMContext, db: AsyncSession,):
+async def translate_task(callback: types.CallbackQuery, state: FSMContext, db: AsyncSession, t):
     """Переводит задачу на язык указанный в профиле текущего пользователя."""
     task_id = int(callback.data.split("_")[2])
 
     task = await get_task_by_id(db, task_id)
     if not task:
-        await callback.answer("❌ Задача не найдена", show_alert=True)
+        await callback.answer(t("tasks.not_found_alert"), show_alert=True)
         return
 
     user = await get_user_by_chat_id_or_username(db, chat_id=str(callback.from_user.id))
     if not user:
-        await callback.answer("❌ Пользователь не найден", show_alert=True)
+        await callback.answer(t("errors.user_not_found"), show_alert=True)
         return
 
     from app.services.translation_service import translate_text
@@ -319,9 +329,11 @@ async def translate_task(callback: types.CallbackQuery, state: FSMContext, db: A
     translated_desc = await translate_text(task.description or "", target_lang=user.language,)
 
     sent = await callback.message.answer(
-        f"🌐 Перевод задачи:\n\n"
-        f"📝 {translated_title}\n"
-        f"📄 {translated_desc or 'Без описания'}"
+        t(
+            "callbacks.translated_task",
+            title=translated_title,
+            description=translated_desc or t("common.no_description"),
+        )
     )
     await MessageManager.add_message(state, sent)
-    await callback.answer("✅ Переведено")  # Сброс "часиков в тг"
+    await callback.answer(t("callbacks.translated_alert"))  # Сброс "часиков в тг"

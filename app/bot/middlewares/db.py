@@ -26,7 +26,7 @@ class DbSessionMiddleware(BaseMiddleware):
             ...
     """
 
-    async def __call__(
+    async def __call__(  #__call__ вызываем класс как функцию, триггер ()
             self,
             handler: Callable[[TelegramObject, Dict[str, Any]], Awaitable[Any]],
             event: TelegramObject,
