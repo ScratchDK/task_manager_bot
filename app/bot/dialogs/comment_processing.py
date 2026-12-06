@@ -18,7 +18,7 @@ router = Router()
 
 
 @router.message(CommentStates.waiting_for_comment)
-async def process_processing_comment(message: types.Message, state: FSMContext, db: AsyncSession,):
+async def process_processing_comment(message: types.Message, state: FSMContext, db: AsyncSession, t):
     """Принимает комментарий и отправляет задачу на доработку, либо добавляет комментарий при выполнении задачи исполнителем."""
     comment = message.text.strip()
 
@@ -29,13 +29,13 @@ async def process_processing_comment(message: types.Message, state: FSMContext, 
 
     task = await get_task_by_id(db, task_id)
     if not task:
-        await message.answer("❌ Задача не найдена.")
-        await show_main_menu(message, state)
+        await message.answer(t("tasks.not_found"))
+        await show_main_menu(message, state, t)
         return
 
     if comment_type == "rework":
         if not comment:
-            await message.answer("❌ Комментарий не может быть пустым. Напишите причину доработки:")
+            await message.answer(t("comments.rework_empty"))
             return
 
         # Отправляем на доработку
@@ -46,23 +46,30 @@ async def process_processing_comment(message: types.Message, state: FSMContext, 
 
         # Уведомляем исполнителя
         assignee = await db.get(User, task.assignee_id)
+        # if assignee:
+        #     await bot.send_message(
+        #         chat_id=assignee.telegram_chat_id,
+        #         text=t("comments.rework_notification", title=task.title, comment=comment)
+        #     )
         if assignee:
+            from app.bot.i18n import get_text
             await bot.send_message(
                 chat_id=assignee.telegram_chat_id,
-                text=(
-                    f"🔄 Задача '{task.title}' отправлена на доработку.\n\n"
-                    f"📝 Комментарий от создателя:\n{comment}\n\n"
-                    f"Исправьте замечания и отправьте снова."
+                text=get_text(
+                    assignee.language,
+                    "comments.rework_notification",
+                    title=task.title,
+                    comment=comment,
                 )
             )
 
         # Очищаем состояние и показываем меню
-        await MessageManager.send_and_delete(message, "✅ Задача отправлена на доработку с комментарием.", delay=3)
-        await show_main_menu(message, state)
+        await MessageManager.send_and_delete(message, t("comments.rework_sent"), delay=3)
+        await show_main_menu(message, state, t)
 
     elif comment_type == "completion":
         if not comment:
-            await message.answer("❌ Комментарий не может быть пустым. Укажите доказательство выполнения задачи:")
+            await message.answer(t("comments.completion_empty"))
             return
 
         # Исполнитель выполнил задачу, отправляем на проверку
@@ -73,17 +80,32 @@ async def process_processing_comment(message: types.Message, state: FSMContext, 
 
         # Уведомляем создателя с кнопками
         creator = await db.get(User, task.created_by_id)
+        # if creator:
+        #     await bot.send_message(
+        #         chat_id=creator.telegram_chat_id,
+        #         text=t(
+        #             "comments.completion_notification",
+        #             name=message.from_user.username or message.from_user.first_name or t("common.user"),
+        #             title=task.title,
+        #             description=task.description or t("common.no_description"),
+        #             comment=comment,
+        #         ),
+        #         reply_markup=get_confirm_task_keyboard(task.id, t)
+        #     )
+
         if creator:
+            from app.bot.i18n import get_text
+            creator_t = lambda key, **kw: get_text(creator.language, key, **kw)
             await bot.send_message(
                 chat_id=creator.telegram_chat_id,
-                text=(
-                    f"📩 Исполнитель {message.from_user.username or message.from_user.first_name or 'пользователь'} отправил задачу на проверку:\n\n"
-                    f"📝 {task.title}\n"
-                    f"📄 {task.description or 'Без описания'}\n\n"
-                    f"💬 Комментарий: {comment}\n\n"
-                    f"Примите решение:"
+                text=creator_t(
+                    "comments.completion_notification",
+                    name=message.from_user.username or message.from_user.first_name or creator_t("common.user"),
+                    title=task.title,
+                    description=task.description or creator_t("common.no_description"),
+                    comment=comment,
                 ),
-                reply_markup=get_confirm_task_keyboard(task.id)
+                reply_markup=get_confirm_task_keyboard(task.id, creator_t)
             )
 
-        await MessageManager.send_and_delete(message, "📤 Задача отправлена на проверку!", delay=3)
+        await MessageManager.send_and_delete(message, t("comments.completion_sent"), delay=3)

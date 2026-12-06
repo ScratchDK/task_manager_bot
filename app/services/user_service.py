@@ -14,6 +14,12 @@ async def get_or_create_user(db: AsyncSession, tg_data: dict) -> User:  # tg_dat
     user = result.scalar_one_or_none()  # Извлекаем единственный объект User или None из результата
 
     if user:
+        # Обновляем язык, если он изменился в tg
+        new_lang = tg_data.get("language_code")
+        if new_lang and user.language != new_lang:
+            user.language = new_lang
+            await db.commit()
+            await db.refresh(user)
         return user
 
     # Создаем нового

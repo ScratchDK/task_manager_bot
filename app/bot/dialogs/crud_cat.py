@@ -14,99 +14,96 @@ router = Router()
 
 # --- Просмотр категорий /categories ---
 @router.message(Command("categories"))
-async def list_categories(message: types.Message, state: FSMContext, db: AsyncSession,):
+async def list_categories(message: types.Message, state: FSMContext, db: AsyncSession, t):
     await MessageManager.delete_before_new_dialog(message, state)
 
     user = await get_user_by_chat_id_or_username(db, str(message.chat.id))
     if not user:
-        await MessageManager.add_and_send(state, message, "❌ Пользователь не найден. Используйте /start")
+        await MessageManager.add_and_send(state, message, t("errors.user_not_found_start"))
         return
 
     categories = await get_user_cats(db, user.id)
 
     if not categories:
         await MessageManager.add_and_send(state, message,
-            "🏷️ У вас пока нет категорий.\n\n"
-            "Используйте /new_category для создания.",
-            reply_markup=get_return_keyboard()
+            t("categories.list_empty"),
+            reply_markup=get_return_keyboard(t)
         )
         return
 
-    response = "🏷️ Ваши категории:\n\n"
+    response = t("categories.list_header") + "\n\n"
     for cat in categories:
         response += f"📁 {cat.name} (ID: {cat.id})\n"
-    response += "\n\nКоманды для управления:\n"
-    response += "/new_category - ➕ Создать\n"
-    response += "/edit_category - ✏️ Редактировать\n"
-    response += "/delete_category - 🗑️ Удалить"
+    response += "\n\n" + t("categories.list_commands") + "\n"
+    response += t("categories.cmd_new") + "\n"
+    response += t("categories.cmd_edit") + "\n"
+    response += t("categories.cmd_delete")
 
-    await MessageManager.add_and_send(state, message, response, reply_markup=get_return_keyboard())
+    await MessageManager.add_and_send(state, message, response, reply_markup=get_return_keyboard(t))
 
 
 # --- Создание категории ---
 @router.message(Command("new_category"))
-async def start_create_category(message: types.Message, state: FSMContext):
+async def start_create_category(message: types.Message, state: FSMContext, t):
     await MessageManager.delete_before_new_dialog(message, state)
     await state.set_state(CategoryStates.waiting_for_name)
-    await MessageManager.add_and_send(state, message, "📝 Введите название новой категории:")
+    await MessageManager.add_and_send(state, message, t("categories.name_prompt"))
 
 
 @router.message(CategoryStates.waiting_for_name)
-async def process_category_name(message: types.Message, state: FSMContext, db: AsyncSession,):
+async def process_category_name(message: types.Message, state: FSMContext, db: AsyncSession, t):
     await MessageManager.add_message(state, message)
 
     name = message.text.strip()
     if not name:
-        await MessageManager.add_and_send(state, message,"⚠️ Название не может быть пустым. Попробуйте снова:")
+        await MessageManager.add_and_send(state, message, t("categories.name_empty"))
         return
 
     user = await get_user_by_chat_id_or_username(db, str(message.chat.id))
     if not user:
-        await MessageManager.add_and_send(state, message,"❌ Используйте /start")
+        await MessageManager.add_and_send(state, message, t("errors.use_start"))
         return
 
     category = await create_cat(db, user, name)
 
     await MessageManager.add_and_send(
         state, message,
-        f"✅ Категория '{category.name}' создана! (ID: {category.id})",
-        reply_markup=get_return_keyboard()
+        t("categories.created", name=category.name, id=category.id),
+        reply_markup=get_return_keyboard(t)
     )
 
 
 # --- Редактирование категории (диалог) ---
 @router.message(Command("edit_category"))
-async def start_edit_category(message: types.Message, state: FSMContext):
+async def start_edit_category(message: types.Message, state: FSMContext, t):
     await message.delete()
     await state.set_state(CategoryStates.waiting_for_edit_id)
     await MessageManager.add_and_send(state, message,
-        "✏️ Введите ID категории, которую хотите отредактировать:\n\n"
-            "Чтобы посмотреть ID, используйте /categories",
-             reply_markup=get_return_keyboard()
+        t("categories.edit_id_prompt"),
+        reply_markup=get_return_keyboard(t)
     )
 
 
 @router.message(CategoryStates.waiting_for_edit_id)
-async def process_edit_id(message: types.Message, state: FSMContext, db: AsyncSession,):
+async def process_edit_id(message: types.Message, state: FSMContext, db: AsyncSession, t):
     await MessageManager.add_message(state, message)
     try:
         category_id = int(message.text.strip())
     except ValueError:
-        await MessageManager.add_and_send(state, message, "❌ ID должен быть числом. Попробуйте снова:")
+        await MessageManager.add_and_send(state, message, t("categories.id_not_number"))
         return
 
     # Проверяем, существует ли категория
     user = await get_user_by_chat_id_or_username(db, str(message.chat.id))
     if not user:
-        await message.answer("❌ Используйте /start")
+        await message.answer(t("errors.use_start"))
         await state.clear()
         return
 
     category = await get_cat_by_id(db, category_id, user.id)
     if not category:
         await MessageManager.add_and_send(state, message,
-            f"❌ Категория с ID {category_id} не найдена или у вас нет прав.\n"
-            "Попробуйте снова:"
+            t("categories.not_found_retry", id=category_id)
         )
         return
 
@@ -115,17 +112,17 @@ async def process_edit_id(message: types.Message, state: FSMContext, db: AsyncSe
 
     await state.set_state(CategoryStates.waiting_for_edit_name)
     await MessageManager.add_and_send(state, message,
-        f"📝 Введите новое название для категории '{category.name}':"
+        t("categories.edit_name_prompt", name=category.name)
     )
 
 
 @router.message(CategoryStates.waiting_for_edit_name)
-async def process_edit_name(message: types.Message, state: FSMContext, db: AsyncSession,):
+async def process_edit_name(message: types.Message, state: FSMContext, db: AsyncSession, t):
     await MessageManager.add_message(state, message)
 
     new_name = message.text.strip()
     if not new_name:
-        await MessageManager.add_and_send(state, message,"⚠️ Название не может быть пустым. Попробуйте снова:")
+        await MessageManager.add_and_send(state, message, t("categories.name_empty"))
         return
 
     data = await state.get_data()
@@ -133,59 +130,56 @@ async def process_edit_name(message: types.Message, state: FSMContext, db: Async
 
     user = await get_user_by_chat_id_or_username(db, str(message.chat.id))
     if not user:
-        await MessageManager.add_and_send(state, message,"❌ Используйте /start")
+        await MessageManager.add_and_send(state, message, t("errors.use_start"))
         return
 
     category = await get_cat_by_id(db, category_id, user.id)
     if not category:
-        await MessageManager.add_and_send(state, message,f"❌ Категория с ID {category_id} не найдена.")
+        await MessageManager.add_and_send(state, message, t("categories.not_found", id=category_id))
         return
 
     updated = await update_cat(db, category, new_name)
 
     await MessageManager.add_and_send(state, message,
-        f"✅ Категория обновлена:\n"
-        f"📁 {updated.name} (ID: {updated.id})",
-         reply_markup=get_return_keyboard()
+        t("categories.updated", name=updated.name, id=updated.id),
+        reply_markup=get_return_keyboard(t)
     )
 
 
 # --- Удаление категории (диалог) ---
 @router.message(Command("delete_category"))
-async def start_delete_category(message: types.Message, state: FSMContext):
+async def start_delete_category(message: types.Message, state: FSMContext, t):
     await message.delete()
     await state.set_state(CategoryStates.waiting_for_delete_id)
     await MessageManager.add_and_send(state, message,
-        "ID категорий 👆\n"
-        "🗑️ Введите ID категории, которую хотите удалить:",
-        reply_markup=get_return_keyboard()
+        t("categories.delete_id_prompt"),
+        reply_markup=get_return_keyboard(t)
     )
 
 
 @router.message(CategoryStates.waiting_for_delete_id)
-async def process_delete_id(message: types.Message, state: FSMContext, db: AsyncSession,):
+async def process_delete_id(message: types.Message, state: FSMContext, db: AsyncSession, t):
     await MessageManager.add_message(state, message)
     try:
         category_id = int(message.text.strip())
     except ValueError:
-        await MessageManager.add_and_send(state, message,"❌ ID должен быть числом. Попробуйте снова:")
+        await MessageManager.add_and_send(state, message, t("categories.id_not_number"))
         return
 
     user = await get_user_by_chat_id_or_username(db, str(message.chat.id))
     if not user:
-        await MessageManager.add_and_send(state, message,"❌ Используйте /start")
+        await MessageManager.add_and_send(state, message, t("errors.use_start"))
         return
 
     category = await get_cat_by_id(db, category_id, user.id)
     if not category:
         await MessageManager.add_and_send(state, message,
-            f"❌ Категория с ID {category_id} не найдена или у вас нет прав.\n"
-            "Попробуйте снова:"
+            t("categories.not_found_retry", id=category_id)
         )
         return
     await delete_cat(db, category)
 
     await MessageManager.add_and_send(state, message,
-              f"🗑️ Категория с ID {category_id} удалена.",
-              reply_markup=get_return_keyboard()
-            )
+        t("categories.deleted", id=category_id),
+        reply_markup=get_return_keyboard(t)
+    )

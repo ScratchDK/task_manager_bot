@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 router = Router()
 
 @router.message(CommandStart())
-async def cmd_start(message: types.Message, state: FSMContext, db: AsyncSession,):
+async def cmd_start(message: types.Message, state: FSMContext, db: AsyncSession, t):
     # Сбрасываем состояние, если оно было
     await message.delete()  # Удаляем команду /start
     await MessageManager.clear_all_and_state(message, state)  # Удаляем все старые сообщения из чата
@@ -29,7 +29,7 @@ async def cmd_start(message: types.Message, state: FSMContext, db: AsyncSession,
         "username": message.from_user.username,
         "first_name": message.from_user.first_name,
         "last_name": message.from_user.last_name,
-        "language_code": message.from_user.language_code or "ru",
+        "language_code": message.from_user.language_code or "ru",  # TODO: Потом решить что делать со сменной языка
     }
 
     user = await get_or_create_user(db, tg_data)
@@ -54,25 +54,25 @@ async def cmd_start(message: types.Message, state: FSMContext, db: AsyncSession,
         task = await get_task_with_assignee(db, task_id)
 
         if not task:
-            await message.answer("❌ Задача не найдена.")
+            await message.answer(t("start.task_not_found"))
             return
         elif task.assignee_id != user.id:
-            await message.answer("❌ Вы не являетесь исполнителем этой задачи.")
+            await message.answer(t("start.not_assignee"))
             return
         elif task.status in [TaskStatusEnum.completed, TaskStatusEnum.cancelled]:
-            await message.answer("❌ Эта задача уже выполнена или отменена.")
+            await message.answer(t("start.already_completed"))
             return
 
         await MessageManager.add_message(state, message)
 
-        task_text = (
-            f"✅ Вы назначены исполнителем задачи!\n\n"
-            f"📝 {task.title}\n"
-            f"📄 {task.description or 'Без описания'}\n"
-            f"🚨 Приоритет: {task.priority}\n"
-            f"📅 Срок: {task.due_date.strftime('%d.%m.%Y') if task.due_date else 'не установлен'}\n"
-            f"👤 Создатель: {task.created_by.username or task.created_by.telegram_chat_id}\n"
-            f"🆔 ID: {task.id}"
+        task_text = t(
+            "start.assigned_header",
+            title=task.title,
+            description=task.description or t("common.no_description"),
+            priority=task.priority,
+            due_date=task.due_date.strftime('%d.%m.%Y') if task.due_date else t("common.not_set"),
+            creator=task.created_by.username or task.created_by.telegram_chat_id,
+            task_id=task.id,
         )
 
 
@@ -87,13 +87,13 @@ async def cmd_start(message: types.Message, state: FSMContext, db: AsyncSession,
                 # Кнопки
                 if task.language != user.language:  # Перевод при разнице в языках
                     sent = await message.answer(
-                        f"{task_text}\n\nВыберите действие:",
-                        reply_markup=get_assignee_confirm_task_keyboard(task_id, need_translate = True),
+                        f"{task_text}\n\n{t('tasks.choose_action')}",
+                        reply_markup=get_assignee_confirm_task_keyboard(task_id, t, need_translate=True),
                     )
                 else:
                     sent = await message.answer(
-                        f"{task_text}\n\nВыберите действие:",
-                        reply_markup=get_assignee_confirm_task_keyboard(task_id),
+                        f"{task_text}\n\n{t('tasks.choose_action')}",
+                        reply_markup=get_assignee_confirm_task_keyboard(task_id, t),
                     )
         else:
             # Уже in_progress
@@ -126,18 +126,12 @@ async def cmd_start(message: types.Message, state: FSMContext, db: AsyncSession,
     #         return
 
     # Приветственное сообщение
-    welcome_text = (
-        f"👋 Привет, {message.from_user.first_name or 'друг'}!\n\n"
-        f"✅ Ты успешно зарегистрирован!\n"
-        f"🆔 Твой ID: {user.telegram_chat_id}\n\n"
+    welcome_text = t(
+        "start.welcome",
+        name=message.from_user.first_name or t("common.friend"),
+        chat_id=user.telegram_chat_id,
     )
-    start_menu = (
-        "Используй команды:\n"
-        "/new_task - ➕ Создать задачу\n"
-        "/my_tasks - 📋 Мои задачи\n"
-        "/categories - 🏷️ Категории\n"
-        "/help - ❓ Помощь"
-    )
+    start_menu = t("start.menu")
 
     await MessageManager.add_message(state, message)  # Сохраняем /start для удаления в дальнейшем.
 

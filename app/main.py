@@ -11,9 +11,9 @@ from fastapi import FastAPI
 
 from app.bot import menu
 from app.bot.dialogs import crud_cat, crud_task, task_callbacks, comment_processing, copy_message, task_pagination
-from app.bot.handlers import start
+from app.bot.handlers import start, language
 from app.core.config import settings
-from app.bot.middlewares.db import DbSessionMiddleware
+from app.bot.middlewares import db, i18n
 
 # Глобальные переменные для хранения клиента и хранилища (Для дальнейшего использования в других задачах)
 redis_client = None
@@ -39,23 +39,33 @@ async def lifespan(app: FastAPI):
 
     # TODO: До подключения роутов?!!!
     # 2.1 Регистрируем middleware для ВСЕХ типов апдейтов
-    dp.message.middleware(DbSessionMiddleware())
-    dp.callback_query.middleware(DbSessionMiddleware())
+    # Слой БД
+    dp.message.middleware(db.DbSessionMiddleware())
+    dp.callback_query.middleware(db.DbSessionMiddleware())
+
+    # TODO: dp.update.middleware() обволакивает все действия, стоит ли заменить message и callback_query на общий способ?!
+    # Слой перевода
+    dp.message.middleware(i18n.I18nMiddleware())
+    dp.callback_query.middleware(i18n.I18nMiddleware())
 
     # 3. Подключаем хендлеры, диалоги и т.д.
     # Важен порядок обработчиков!!!
     dp.include_router(start.router)
+    dp.include_router(language.router)
+
+    dp.include_router(menu.router)  # TODO: Могут быть конфликты? 👇
+
     dp.include_router(crud_task.router)
     dp.include_router(crud_cat.router)
 
-    dp.include_router(task_callbacks.router)  # TODO: Могут быть конфликты? 👇
+    dp.include_router(task_callbacks.router)
 
     dp.include_router(task_pagination.router)
 
     dp.include_router(comment_processing.router)  # Новый
     dp.include_router(copy_message.router)  # Новый
 
-    dp.include_router(menu.router)       # TODO: Могут быть конфликты? 👆
+
 
     # 4. Запускаем бота
     if settings.USE_WEBHOOK:

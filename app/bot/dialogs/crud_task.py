@@ -13,10 +13,12 @@ from app.bot.dialogs.keyboards import (get_confirm_keyboard,
                                        get_priority_keyboard,
                                        get_return_keyboard,
                                        get_copy_or_menu_keyboard,
-                                       get_assignee_keyboard, get_translate_keyboard,
+                                       get_assignee_keyboard,
+                                       get_translate_keyboard,
                                        get_assignee_confirm_task_keyboard)
 from app.bot.dispatcher import bot
 from app.bot.utils.message_manager import MessageManager
+from app.bot.i18n import get_text  # i18n: для перевода на язык исполнителя
 from app.services.category_service import get_user_cats
 from app.services.task_service import (create_task, delete_task, get_user_tasks, get_frequent_assignees, get_task_by_id)
 from app.services.user_service import get_user_by_chat_id_or_username
@@ -36,59 +38,69 @@ TASKS_PER_PAGE = 5
 
 # --- Обработчики ---
 @router.message(Command("new_task"))
-async def start_create_task(message: types.Message, state: FSMContext):
+async def start_create_task(message: types.Message, state: FSMContext, t):
     """Начинает процесс создания задачи."""
     await state.set_state(CreateTaskStates.waiting_for_title)  # Устанавливаем состояние, для понимания на каком этапе диалог
     await MessageManager.add_and_send(state, message,
-        "📝 Введите заголовок задачи:",
-        reply_markup=get_return_keyboard())  # Отправляем и сохраняем сообщение
+        t("tasks.title_prompt"),
+        reply_markup=get_return_keyboard(t))  # Отправляем и сохраняем сообщение
     await MessageManager.add_message(state, message)  # Сохраняем сообщение пользователя
 
 
 @router.message(CreateTaskStates.waiting_for_title)
-async def process_title(message: types.Message, state: FSMContext):
+async def process_title(message: types.Message, state: FSMContext, t):
     """Обрабатывает ввод заголовка."""
     await state.update_data(title=message.text)
     await state.set_state(CreateTaskStates.waiting_for_description)
     await MessageManager.add_and_send(
         state,
         message,
-        "📄 Введите описание (можно пропустить, отправьте '-' )",
-        reply_markup=get_return_keyboard())
+        t("tasks.description_prompt"),
+        reply_markup=get_return_keyboard(t))
     await MessageManager.add_message(state, message)
 
 
 @router.message(CreateTaskStates.waiting_for_description)
-async def process_description(message: types.Message, state: FSMContext):
+async def process_description(message: types.Message, state: FSMContext, t):
     """Обрабатывает ввод описания."""
     description = None if message.text == "-" else message.text
     await state.update_data(description=description)
     await state.set_state(CreateTaskStates.waiting_for_due_date)
     await MessageManager.add_and_send(state, message,
-        "📅 Укажите дату выполнения: 📅",
-        reply_markup=get_due_date_keyboard()
+        t("tasks.due_date_prompt"),
+        reply_markup=get_due_date_keyboard(t)
     )
     await MessageManager.add_and_send(
-        state, message, "Доступные варианты ниже 👇⌨️", reply_markup=get_return_keyboard()
+        state, message, t("common.choose_below"), reply_markup=get_return_keyboard(t)
     )
     await MessageManager.add_message(state, message)
 
 
 @router.message(CreateTaskStates.waiting_for_due_date)
-async def process_due_date(message: types.Message, state: FSMContext):
+async def process_due_date(message: types.Message, state: FSMContext, t):
     """Обрабатывает выбор даты."""
     today = datetime.now().date()
     due_date_str = None  # Храним как строку!
 
-    if message.text == "📅 Через час":
+    # i18n: сравниваем с переводами кнопок для текущего языка
+    date_buttons = {
+        t("buttons.due_in_hour"): "hour",
+        t("buttons.due_tomorrow"): "tomorrow",
+        t("buttons.due_in_3_days"): "3days",
+        t("buttons.due_in_week"): "week",
+        t("buttons.skip"): "skip",
+    }
+    choice = date_buttons.get(message.text)
+
+    if choice == "hour":
         due_date_str = (datetime.now() + timedelta(hours=1)).isoformat()
-    elif message.text == "📅 Завтра":
+    elif choice == "tomorrow":
         due_date_str = (today + timedelta(days=1)).isoformat()
-    elif message.text == "📅 Через 3 дня":
+    elif choice == "3days":
         due_date_str = (today + timedelta(days=3)).isoformat()
-    elif message.text == "📅 Через неделю":
+    elif choice == "week":
         due_date_str = (today + timedelta(days=7)).isoformat()
-    elif message.text == "⬅️ Пропустить":
+    elif choice == "skip":
         due_date_str = None
     else:
         # Попытка распознать дату в свободном формате (простой вариант)
@@ -96,7 +108,7 @@ async def process_due_date(message: types.Message, state: FSMContext):
             parsed_date = datetime.strptime(message.text, "%d-%m-%Y").date()
             due_date_str = parsed_date.isoformat()
         except ValueError:
-            await message.answer("⚠️ Неверный формат. Используйте ДД-ММ-ГГГГ или выберите из кнопок.")
+            await message.answer(t("tasks.invalid_date_format"))
             return
 
     await state.update_data(due_date=due_date_str)
@@ -104,28 +116,29 @@ async def process_due_date(message: types.Message, state: FSMContext):
     await MessageManager.add_and_send(
         state,
         message,
-        "🚨 Выберите приоритет: 🔴🟡🟢",
-        reply_markup=get_priority_keyboard()
+        t("tasks.priority_prompt"),
+        reply_markup=get_priority_keyboard(t)
     )
     await MessageManager.add_and_send(
-        state, message, "Доступные варианты ниже 👇⌨️", reply_markup=get_return_keyboard()
+        state, message, t("common.choose_below"), reply_markup=get_return_keyboard(t)
     )
     await MessageManager.add_message(state, message)
 
 
 @router.message(CreateTaskStates.waiting_for_priority)
-async def process_priority(message: types.Message, state: FSMContext, db: AsyncSession,):
+async def process_priority(message: types.Message, state: FSMContext, db: AsyncSession, t):
     """Обрабатывает выбор приоритета."""
     await MessageManager.add_message(state, message)  # Сообщение пользователя
 
+    # i18n: маппинг переведённых кнопок на значения
     priority_map = {
-        "🔴 Высокий": "high",
-        "🟡 Средний": "medium",
-        "🟢 Низкий": "low",
+        t("buttons.priority_high"): "high",
+        t("buttons.priority_medium"): "medium",
+        t("buttons.priority_low"): "low",
     }
     priority = priority_map.get(message.text)
-    if not priority and priority != "🏠 В главное меню":  # TODO: Проверить!
-        await MessageManager.add_and_send(state, message,"⚠️ Пожалуйста, используйте кнопки для выбора ниже 👇")
+    if not priority and priority != t("buttons.return_to_main_menu"):  # TODO: Проверить!
+        await MessageManager.add_and_send(state, message, t("tasks.use_buttons"))
         return
 
     await state.update_data(priority=priority)
@@ -139,32 +152,32 @@ async def process_priority(message: types.Message, state: FSMContext, db: AsyncS
         # Простой вывод категорий (можно заменить на кнопки)
         cat_list = "\n".join([f"{cat.id} - {cat.name}" for cat in categories])
         await MessageManager.add_and_send(state, message,
-            f"🏷️ Выберите категорию (введите ID) или отправьте '-' для пропуска:\n\n{cat_list}",
+            t("tasks.category_prompt", cat_list=cat_list),
             reply_markup=ReplyKeyboardRemove()
         )
         await MessageManager.add_message(state, message)
     else:
         # Если категорий нет - сразу создаём задачу
-        await ask_for_assignee(message, state, db)
+        await ask_for_assignee(message, state, db, t)
 
 
 @router.message(CreateTaskStates.waiting_for_category)
-async def process_category(message: types.Message, state: FSMContext, db: AsyncSession,):
+async def process_category(message: types.Message, state: FSMContext, db: AsyncSession, t):
     """Обрабатывает выбор категории."""
     category_id = None
     if message.text != "-":
         try:
             category_id = int(message.text)
         except ValueError:
-            await MessageManager.add_and_send(state, message,"⚠️ Введите корректный ID категории или '-' для пропуска.")
+            await MessageManager.add_and_send(state, message, t("tasks.invalid_category_id"))
             await MessageManager.add_message(state, message)
             return
 
     await state.update_data(category_id=category_id)
-    await ask_for_assignee(message, state, db)
+    await ask_for_assignee(message, state, db, t)
 
 
-async def ask_for_assignee(message: types.Message, state: FSMContext, db: AsyncSession,):
+async def ask_for_assignee(message: types.Message, state: FSMContext, db: AsyncSession, t):
     """Спрашивает пользователя, кому назначить задачу."""
     await state.set_state(CreateTaskStates.waiting_for_assignee_input)
 
@@ -172,14 +185,13 @@ async def ask_for_assignee(message: types.Message, state: FSMContext, db: AsyncS
     user = await get_user_by_chat_id_or_username(db, str(message.chat.id))
     frequent = await get_frequent_assignees(db, user.id)
     if frequent:
-        keyboard = get_assignee_keyboard(frequent)
+        keyboard = get_assignee_keyboard(frequent, t)
     else:
         keyboard = None
 
-    text = (f"👤 Введите username исполнителя (например, @ivan) или его ID (число).\n"
-            f"Если хотите оставить задачу за собой - отправьте '-'.")
+    text = t("tasks.assignee_prompt")
 
-    extra = f"\nИли выберете из частых исполнителей ниже👇"
+    extra = t("tasks.assignee_frequent_hint")
 
     if keyboard:
         # Отправляем с клавиатурой
@@ -190,7 +202,7 @@ async def ask_for_assignee(message: types.Message, state: FSMContext, db: AsyncS
 
 
 @router.message(CreateTaskStates.waiting_for_assignee_input)
-async def process_assignee_input(message: types.Message, state: FSMContext, db: AsyncSession,):
+async def process_assignee_input(message: types.Message, state: FSMContext, db: AsyncSession, t):
     """Обрабатывает ввод исполнителя."""
     text = message.text.strip()
 
@@ -199,7 +211,7 @@ async def process_assignee_input(message: types.Message, state: FSMContext, db: 
     if text == "-":
         # Пропуск — назначаем на себя
         await state.update_data(assignee_id=None)
-        await finalize_task_creation(message, state, db)
+        await finalize_task_creation(message, state, db, t)
         return
 
     # Ищем пользователя
@@ -231,21 +243,22 @@ async def process_assignee_input(message: types.Message, state: FSMContext, db: 
     # Показываем подтверждение
     await state.set_state(CreateTaskStates.waiting_for_assignee_confirm)
     await MessageManager.add_and_send(state, message,
-        f"👤 Найден пользователь: {user.username or user.first_name} (ID: {user.telegram_chat_id})\n"
-        "Назначить его исполнителем?",
-        reply_markup=get_confirm_keyboard(user.id)
+        t("tasks.assignee_found",
+          name=user.username or user.first_name,
+          chat_id=user.telegram_chat_id),
+        reply_markup=get_confirm_keyboard(user.id, t)
     )
     await MessageManager.add_message(state, message)
 
 
 # --- Функция финализации создания задачи ---
-async def finalize_task_creation(message: types.Message, state: FSMContext, db: AsyncSession,):
+async def finalize_task_creation(message: types.Message, state: FSMContext, db: AsyncSession, t):
     """Создает задачу и завершает диалог."""
     data = await state.get_data()
 
     user = await get_user_by_chat_id_or_username(db, str(message.chat.id))
     if not user:
-        await MessageManager.add_and_send(state, message,"❌ Пользователь не найден. Используйте /start")
+        await MessageManager.add_and_send(state, message, t("errors.user_not_found_start"))
         return
 
     # Преобразуем дату из date в datetime (если она есть)
@@ -267,10 +280,10 @@ async def finalize_task_creation(message: types.Message, state: FSMContext, db: 
 
     # Формируем ответ
     priority_value = task.priority.value if hasattr(task.priority, 'value') else task.priority
-    priority_emoji = {"high": "🔴", "medium": "🟡", "low": "🟢"}.get(priority_value, "🟡")
-    due_date_str = task.due_date.strftime("%d.%m.%Y") if task.due_date else "не установлена"
+    priority_display = t(f"priority.{priority_value}")  # "🔴 Высокий" / "🔴 High"
+    due_date_str = task.due_date.strftime("%d.%m.%Y") if task.due_date else t("common.not_set")
 
-    assignee_display = "Вы (создатель)"
+    assignee_display = t("tasks.assignee_self")
 
     if task.assignee_id != task.created_by_id:
         if not task.assignee.is_active:
@@ -279,10 +292,10 @@ async def finalize_task_creation(message: types.Message, state: FSMContext, db: 
             await MessageManager.add_and_send(
                 state,
                 message,
-                f"👤 Данный пользователь: {task.assignee.username} (ID: {task.assignee.telegram_chat_id}),\n"
-                "не активировал свою учетную запись в task manager bot.\n"
-                "Вы можете оправить ему уведомление, сформировать и скопировать его по кнопке ниже👇 или вернуться в меню",
-                reply_markup=get_copy_or_menu_keyboard()
+                t("tasks.assignee_inactive",
+                  username=task.assignee.username,
+                  chat_id=task.assignee.telegram_chat_id),
+                reply_markup=get_copy_or_menu_keyboard(t)
             )
             return
 
@@ -290,13 +303,14 @@ async def finalize_task_creation(message: types.Message, state: FSMContext, db: 
         # перенес логику в create_task чтобы не повторять код в дальнейшем
         assignee_display = task.assignee.username or task.assignee.first_name or str(task.assignee.telegram_chat_id)
 
-        text_for_assignee = (
-            f"📩 Вам назначена задача!\n\n"
-            f"📝 {task.title}\n"
-            f"📄 {task.description or 'Без описания'}\n"
-            f"🚨 Приоритет: {task.priority}\n"
-            f"📅 Срок: {task.due_date.strftime('%d.%m.%Y')}\n"
-            f"👤 Назначил задачу: {task.created_by.username or task.created_by.telegram_chat_id}"
+        # i18n: пока уведомление исполнителю на языке создателя (t), без assignee_t
+        text_for_assignee = t(
+            "tasks.assigned_notification",
+            title=task.title,
+            description=task.description or t("common.no_description"),
+            priority=priority_display,
+            due_date=task.due_date.strftime('%d.%m.%Y'),
+            creator=task.created_by.username or task.created_by.telegram_chat_id,
         )
 
         try:
@@ -304,40 +318,39 @@ async def finalize_task_creation(message: types.Message, state: FSMContext, db: 
                 await bot.send_message(
                     chat_id=task.assignee.telegram_chat_id,
                     text=text_for_assignee,
-                    reply_markup=get_assignee_confirm_task_keyboard(task.id, need_translate=True),
+                    reply_markup=get_assignee_confirm_task_keyboard(task.id, t, need_translate=True),
                 )
             else:
                 await bot.send_message(
                     chat_id=task.assignee.telegram_chat_id,
                     text=text_for_assignee,
-                    reply_markup=get_assignee_confirm_task_keyboard(task.id,)
+                    reply_markup=get_assignee_confirm_task_keyboard(task.id, t)
                 )
         except Exception as e:
             print(f"❌ Не удалось отправить уведомление исполнителю {task.assignee.telegram_chat_id}: {e}")
 
             await message.answer(
-                f"ℹ️ Задача создана, но не удалось уведомить исполнителя.\n"
-                f"Возможно, пользователь ещё не начал диалог с ботом.",
+                t("tasks.notify_failed"),
                 reply_markup=ReplyKeyboardRemove()
             )
 
     await MessageManager.clear_all_and_state(message, state)
 
     await MessageManager.add_and_send(state, message,
-        f"✅ Задача создана!\n\n"
-        f"📝 {task.title}\n"
-        f"📄 {task.description or 'Без описания'}\n"
-        f"🚨 Приоритет: {priority_emoji} {priority_value}\n"
-        f"📅 Срок: {due_date_str}\n"
-        f"👤 Исполнитель: {assignee_display}\n"
-        f"🆔 ID: {task.id}",
-        reply_markup=get_return_keyboard()
+      t("tasks.created",
+        title=task.title,
+        description=task.description or t("common.no_description"),
+        priority=priority_display,
+        due_date=due_date_str,
+        assignee=assignee_display,
+        task_id=task.id),
+        reply_markup=get_return_keyboard(t)
     )
 
 
 # --- Удаление задачи /delete_task ---
 @router.message(Command("delete_task"))
-async def delete_task_command(message: types.Message, state: FSMContext, db: AsyncSession,):
+async def delete_task_command(message: types.Message, state: FSMContext, db: AsyncSession, t):
     """Удаляет задачу по ID."""
     # TODO: Потом доработать чтобы было более интуитивно
     await message.delete()
@@ -345,33 +358,30 @@ async def delete_task_command(message: types.Message, state: FSMContext, db: Asy
 
     args = message.text.split()
     if len(args) != 2:
-        await message.answer("❌ Использование: /delete_task <ID задачи>")
+        await message.answer(t("tasks.delete_usage"))
         return
 
     try:
         task_id = int(args[1])
     except ValueError:
-        await message.answer("❌ ID должен быть числом.")
+        await message.answer(t("tasks.delete_id_not_number"))
         return
 
     user = await get_user_by_chat_id_or_username(db, chat_id=str(message.chat.id))
     if not user:
-        await message.answer("❌ Пользователь не найден.")
+        await message.answer(t("errors.user_not_found"))
         return
 
     success = await delete_task(db, task_id, user)
     if success:
-        await message.answer(f"✅ Задача #{task_id} удалена.")
+        await message.answer(t("tasks.deleted", task_id=task_id))
     else:
-        await message.answer(
-            f"❌ Не удалось удалить задачу #{task_id}.\n"
-            "Возможно, она не найдена или у вас нет прав."
-        )
+        await message.answer(t("tasks.delete_failed", task_id=task_id))
 
 
 # --- Просмотр задач /my_tasks ---
 @router.message(Command("my_tasks"))
-async def list_tasks(message: types.Message, state: FSMContext, db: AsyncSession,):
+async def list_tasks(message: types.Message, state: FSMContext, db: AsyncSession, t):
     """Показывает задачи пользователя с пагинацией."""
     await MessageManager.delete_before_new_dialog(message, state)
 
@@ -383,11 +393,11 @@ async def list_tasks(message: types.Message, state: FSMContext, db: AsyncSession
     tasks = await get_user_tasks(db, user)
 
     if not tasks:
-        sent = await message.answer("📭 У вас пока нет задач.\n\nИспользуйте /new_task для создания.")
+        sent = await message.answer(t("tasks.list_empty"))
         await MessageManager.add_message(state, sent)
 
         # Отправляем кнопку возврата
-        menu_btn = await message.answer("🏠", reply_markup=get_return_keyboard())
+        menu_btn = await message.answer("🏠", reply_markup=get_return_keyboard(t))
         await MessageManager.add_message(state, menu_btn)
         return
 
@@ -396,16 +406,16 @@ async def list_tasks(message: types.Message, state: FSMContext, db: AsyncSession
     await state.update_data(all_task_ids=task_ids)
 
     # Показываем первую страницу
-    await show_tasks_page(message, state, db, user, page=0)
+    await show_tasks_page(message, state, db, user, t, page=0)
 
 
-async def show_tasks_page(message: types.Message, state: FSMContext, db: AsyncSession, user, page: int = 0,):
+async def show_tasks_page(message: types.Message, state: FSMContext, db: AsyncSession, user, t, page: int = 0,):
     """Показывает страницу с задачами."""
     data = await state.get_data()
     task_ids = data.get("all_task_ids", [])
 
     if not task_ids:
-        await message.answer("❌ Ошибка: задачи не найдены.")
+        await message.answer(t("tasks.list_error"))
         return
 
     total = len(task_ids)
@@ -421,36 +431,37 @@ async def show_tasks_page(message: types.Message, state: FSMContext, db: AsyncSe
     nav_buttons = []
     if page > 0:
         nav_buttons.append(
-            InlineKeyboardButton(text="⬅️ Назад", callback_data=f"tasks_page_{page - 1}")
+            InlineKeyboardButton(text=t("buttons.page_prev"), callback_data=f"tasks_page_{page - 1}")
         )
     if page < total_pages - 1:
         nav_buttons.append(
-            InlineKeyboardButton(text="Вперёд ➡️", callback_data=f"tasks_page_{page + 1}")
+            InlineKeyboardButton(text=t("buttons.page_next"), callback_data=f"tasks_page_{page + 1}")
         )
 
     keyboard_rows = []
     if nav_buttons:
         keyboard_rows.append(nav_buttons)
     keyboard_rows.append([
-        InlineKeyboardButton(text="🏠 В главное меню", callback_data="return_to_main_menu")
+        InlineKeyboardButton(text=t("buttons.return_to_main_menu"), callback_data="return_to_main_menu")
     ])
     nav_keyboard = InlineKeyboardMarkup(inline_keyboard=keyboard_rows)
 
-    header = f"📋 Ваши задачи ({start + 1}-{min(end, total)} из {total}):"
+    header = t("tasks.list_header", start=start + 1, end=min(end, total), total=total)
     header_msg = await message.answer(header, reply_markup=nav_keyboard)
     await MessageManager.add_message(state, header_msg)
 
+    # i18n: словари заменены на переводы
     priority_display = {
-        "high": "🔴 Высокий",
-        "medium": "🟡 Средний",
-        "low": "🟢 Низкий",
+        "high": t("priority.high"),
+        "medium": t("priority.medium"),
+        "low": t("priority.low"),
     }
     status_display = {
-        "pending": "⏳ Ожидает",
-        "in_progress": "🔄 В работе",
-        "review": "📤 На проверке",
-        "completed": "✅ Выполнена",
-        "cancelled": "❌ Отменена",
+        "pending": t("status.pending"),
+        "in_progress": t("status.in_progress"),
+        "review": t("status.review"),
+        "completed": t("status.completed"),
+        "cancelled": t("status.cancelled"),
     }
 
     # --- Задачи отдельно с кнопками выполнения, удаления ---
@@ -465,8 +476,8 @@ async def show_tasks_page(message: types.Message, state: FSMContext, db: AsyncSe
 
         text = (
             f"📝 {task.title}\n"
-            f"{priority_display.get(priority_value, '🟡 Средний')} | {status_display.get(status_value, '⏳ Ожидает')}\n"
-            f"📅 Срок: {due_date_str}\n"
+            f"{priority_display.get(priority_value, t('priority.medium'))} | {status_display.get(status_value, t('status.pending'))}\n"
+            f"📅 {t('tasks.due_date_label')}: {due_date_str}\n"
             f"🆔 ID: {task.id}\n"
         )
 
@@ -481,7 +492,7 @@ async def show_tasks_page(message: types.Message, state: FSMContext, db: AsyncSe
         if task.language != user.language:
             buttons.append(
                 InlineKeyboardButton(
-                    text="🌐 Перевести",
+                    text=t("buttons.translate"),
                     callback_data=f"translate_task_{task.id}",
                 )
             )
@@ -489,7 +500,7 @@ async def show_tasks_page(message: types.Message, state: FSMContext, db: AsyncSe
         if task.status not in (TaskStatusEnum.completed, TaskStatusEnum.cancelled, TaskStatusEnum.review):
             buttons.append(
                 InlineKeyboardButton(
-                    text="✅ Выполнить",
+                    text=t("buttons.complete"),
                     callback_data=f"complete_task_{task.id}"
                 )
             )
@@ -497,7 +508,7 @@ async def show_tasks_page(message: types.Message, state: FSMContext, db: AsyncSe
         if task.created_by_id == user.id:
             buttons.append(
                 InlineKeyboardButton(
-                    text="🗑️ Удалить",
+                    text=t("buttons.delete"),
                     callback_data=f"delete_task_{task.id}"
                 )
             )
