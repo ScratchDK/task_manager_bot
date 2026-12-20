@@ -11,13 +11,14 @@ from fastapi import FastAPI
 
 from app.bot import menu
 from app.bot.dialogs import crud_cat, crud_task, task_callbacks, comment_processing, copy_message, task_pagination
-from app.bot.handlers import start, language
+from app.bot.handlers import start, language, task_history
 from app.core.config import settings
-from app.bot.middlewares import db, i18n
+from app.bot.middlewares import db, i18n, user
 
 # Глобальные переменные для хранения клиента и хранилища (Для дальнейшего использования в других задачах)
 redis_client = None
 storage = None
+
 # Для дальнейшего использования в webhook
 bot = None
 dp = None
@@ -43,6 +44,10 @@ async def lifespan(app: FastAPI):
     dp.message.middleware(db.DbSessionMiddleware())
     dp.callback_query.middleware(db.DbSessionMiddleware())
 
+    # TODO: Слой пользователя (использует db). Как оказалось смысла пока в этом мало так как нет выйгрыша не по времени, не по чистоте кода
+    # dp.message.middleware(user.UserMiddleware())
+    # dp.callback_query.middleware(user.UserMiddleware())
+
     # TODO: dp.update.middleware() обволакивает все действия, стоит ли заменить message и callback_query на общий способ?!
     # Слой перевода
     dp.message.middleware(i18n.I18nMiddleware())
@@ -54,6 +59,9 @@ async def lifespan(app: FastAPI):
     dp.include_router(language.router)
 
     dp.include_router(menu.router)  # TODO: Могут быть конфликты? 👇
+
+    # Новый
+    dp.include_router(task_history.router)
 
     dp.include_router(crud_task.router)
     dp.include_router(crud_cat.router)

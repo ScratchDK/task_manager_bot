@@ -19,20 +19,20 @@ celery_app = Celery(
 celery_app.config_from_object("app.core.config", namespace="CELERY")
 
 # Автоматически находим задачи в файлах tasks.py
-celery_app.autodiscover_tasks(["app"], related_name="celery_tasks")
+celery_app.autodiscover_tasks(["app"], related_name="async_celery_tasks")
 
 # 🔥 Настройка периодических задач (Celery Beat)
 celery_app.conf.beat_schedule = {
     "check-deadlines-every-hour": {
-        "task": "app.celery_tasks.check_deadlines",
+        "task": "app.async_celery_tasks.check_deadlines",
         "schedule": crontab(minute=0, hour="*"),  # Каждый час
     },
     "check-inactive-assignees-every-hour": {  # ← Новая задача
-        "task": "app.celery_tasks.check_inactive_assignees",
+        "task": "app.async_celery_tasks.check_inactive_assignees",
         "schedule": crontab(minute=0, hour="*"),  # Каждый час
     },
     "check-upcoming-deadlines-every-15-minutes": {
-        "task": "app.celery_tasks.check_upcoming_deadlines",
+        "task": "app.async_celery_tasks.check_upcoming_deadlines",
         "schedule": crontab(minute="*/15"),
     },
 }

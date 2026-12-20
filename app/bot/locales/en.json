@@ -26,7 +26,8 @@
     "complete": "✅ Complete",
     "delete": "🗑️ Delete",
     "page_prev": "⬅️ Back",
-    "page_next": "Next ➡️"
+    "page_next": "Next ➡️",
+    "history": "📜 History"
   },
   "start": {
     "task_not_found": "❌ Task not found.",
@@ -150,5 +151,35 @@
   "language": {
     "choose": "🌐 Choose interface language:",
     "changed": "✅ Language changed to English."
-  }
+  },
+  "celery": {
+    "deadline_expired_creator": "⚠️ Task deadline expired:\n📝 {title}\n📅 Due: {due_date}\n🆔 ID: {task_id}",
+    "deadline_expired_assignee": "⚠️ Task deadline expired:\n📝 {title}\n📅 Due: {due_date}\n🆔 ID: {task_id}\n👤 Assigned by: {creator}",
+    "task_assigned": "📩 You have been assigned a task!\n\n📝 {title}\n📄 {description}\n🚨 Priority: {priority}\n📅 Due: {due_date}\n👤 Assigned by: {creator}",
+    "task_cancelled_inactivity": "❌ Task cancelled due to assignee inactivity.\n\n📝 {title}\n📅 Created: {created_at}\n👤 Assignee: {assignee}\n\nYou can assign another assignee.",
+    "assignee_inactive_reminder": "⚠️ Reminder: assignee @{assignee} still hasn't activated the bot.\n\n📝 {title}\n📅 Created: {created_at}\n\nIf the assignee doesn't activate the bot within 3 days, the task will be cancelled.",
+    "upcoming_deadline": "⏰ Reminder! Less than 1 hour left until the deadline!\n\n📝 {title}\n📄 {description}\n📅 Due: {due_date}",
+    "assigned_by": "👤 Assigned by: {creator}",
+    "task_assigned_short": "📩 You have been assigned a task: {title}"
+  },
+  "history": {
+    "usage": "❌ Usage: /task_history <task ID>",
+    "id_not_number": "❌ ID must be a number.",
+    "no_permission": "❌ No permission to view this task history.",
+    "empty": "📭 Task history is empty.",
+    "header": "📜 Task #{task_id} history: {title}\n",
+    "event": {
+      "created": "task created ({actor})",
+      "assigned": "assignee assigned ({actor})",
+      "accepted": "assignee {actor} accepted the task",
+      "declined": "assignee {actor} declined the task",
+      "completed": "task completed ({actor})",
+      "review_requested": "submitted for review ({actor})",
+      "approved": "task approved ({actor})",
+      "rework": "returned for rework ({actor})",
+      "cancelled": "task cancelled",
+      "cancelled_system": "task cancelled (system)",
+      "archived": "task archived"
+    }
+}
 }

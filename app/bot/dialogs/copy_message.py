@@ -4,9 +4,10 @@ from aiogram.exceptions import TelegramBadRequest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.dispatcher import bot
+from app.bot.utils.message_manager import MessageManager
 from app.services.task_service import get_task_with_assignee
 from app.bot.dialogs.states import CreateTaskStates
-from app.bot.dialogs.keyboards import get_copy_actions_keyboard
+from app.bot.dialogs.keyboards import get_copy_actions_keyboard, get_return_keyboard
 
 router = Router()
 
@@ -61,6 +62,8 @@ async def copy_message_handler(callback: types.CallbackQuery, state: FSMContext,
         title=task.title,
         description=task.description or t("common.no_description"),
         priority=task.priority.value if hasattr(task.priority, 'value') else task.priority,  # Для лучшего отображения
+        # Не знаю так ли нужна проверка на hasattr, но пусть будет
+        # priority=getattr(task.priority, "value", task.priority), как вариант короче
         due_date=task.due_date.strftime('%d.%m.%Y') if task.due_date else t("common.not_set"),
         bot_username=bot_username,
         task_id=task.id,
@@ -69,5 +72,6 @@ async def copy_message_handler(callback: types.CallbackQuery, state: FSMContext,
     # Короткое уведомление
     await callback.answer(t("copy.copied_alert"), show_alert=True, cache_time=60)
 
-    # Полный текст в чат
-    await callback.message.answer(t("copy.copy_below", text=copy_text), parse_mode="Markdown")
+    # Полный текст в чат + кнопка "В меню"
+    sent = await callback.message.answer(t("copy.copy_below", text=copy_text), parse_mode="Markdown")
+    await MessageManager.add_message(state, sent)

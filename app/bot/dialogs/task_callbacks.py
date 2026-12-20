@@ -16,6 +16,9 @@ from app.bot.dialogs.states import CreateTaskStates, CommentStates
 from app.bot.dialogs.crud_task import finalize_task_creation
 from app.bot.dialogs.keyboards import get_confirm_keyboard, get_return_keyboard
 
+from app.services.task_event_service import log_task_event
+from app.models.task_event import TaskEventTypeEnum
+
 router = Router()
 
 
@@ -64,10 +67,12 @@ async def complete_task(callback: types.CallbackQuery, state: FSMContext, db: As
 
     # --- Логика проверки выполнения задачи ---
     if task.created_by_id == user.id:
-        # Создатель выполнил свою задачу, сразу завершаем
+        # Создатель выполнил свою задачу, сразу завершаем и логируем
         task.status = TaskStatusEnum.completed
         task.completed_at = datetime.now()
+        await log_task_event(db, task.id, TaskEventTypeEnum.completed, user_id=user.id)
         await db.commit()
+
         # Редактируем изначальное сообщение кнопки выполнить в списке задач
         await callback.message.edit_text(callback.message.text + "\n\n" + t("callbacks.task_completed_suffix"), reply_markup=None)
         # TODO: Проверить 👇
@@ -99,9 +104,12 @@ async def approve_task(callback: types.CallbackQuery, state: FSMContext, db: Asy
         await callback.answer(t("errors.no_permission"), show_alert=True)
         return
 
-    # Утверждаем задачу
+    creator_id = task.created_by_id
+
+    # Утверждаем задачу и логируем
     task.status = TaskStatusEnum.completed
     task.completed_at = datetime.now()
+    await log_task_event(db, task.id, TaskEventTypeEnum.approved, user_id=creator_id)
     await db.commit()
 
     # Уведомляем исполнителя - на его языке
@@ -238,6 +246,8 @@ async def accept_task(
         return
 
     task.status = TaskStatusEnum.in_progress
+    # Логирование
+    await log_task_event(db, task.id, TaskEventTypeEnum.accepted, user_id=user.id)
     await db.commit()
 
     # Уведомляем создателя - на его языке
@@ -283,6 +293,7 @@ async def decline_task(
 
     task.status = TaskStatusEnum.cancelled
     task.completed_at = datetime.now()
+    await log_task_event(db, task.id, TaskEventTypeEnum.declined, user_id=user.id)
     await db.commit()
 
     # Уведомляем создателя - на его языке
