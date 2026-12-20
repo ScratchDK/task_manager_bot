@@ -9,6 +9,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+# TODO: В данный момент не используется, проверить что нигде нет ссылок!!!
 @shared_task
 def check_deadlines():
     """Проверяет задачи с истекшим сроком выполнения."""
