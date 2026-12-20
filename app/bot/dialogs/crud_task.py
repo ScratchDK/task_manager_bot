@@ -24,6 +24,9 @@ from app.services.task_service import (create_task, delete_task, get_user_tasks,
 from app.services.user_service import get_user_by_chat_id_or_username
 from app.bot.utils.user_manager import get_user_or_ask_start
 
+from app.services.task_event_service import log_task_event
+from app.models.task_event import TaskEventTypeEnum
+
 from .states import CreateTaskStates
 from ...models import User
 from ...models.task import TaskStatusEnum
@@ -63,7 +66,7 @@ async def process_title(message: types.Message, state: FSMContext, t):
 @router.message(CreateTaskStates.waiting_for_description)
 async def process_description(message: types.Message, state: FSMContext, t):
     """Обрабатывает ввод описания."""
-    description = None if message.text == "-" else message.text
+    description = None if message.text == "-" or "" else message.text
     await state.update_data(description=description)
     await state.set_state(CreateTaskStates.waiting_for_due_date)
     await MessageManager.add_and_send(state, message,
@@ -144,7 +147,7 @@ async def process_priority(message: types.Message, state: FSMContext, db: AsyncS
     await state.update_data(priority=priority)
 
     # Проверяем, есть ли категории у пользователя
-    user = await get_user_by_chat_id_or_username(db, str(message.chat.id))
+    user = await get_user_by_chat_id_or_username(db, chat_id=str(message.chat.id))
     categories = await get_user_cats(db, user.id) if user else []
 
     if categories:
@@ -182,7 +185,7 @@ async def ask_for_assignee(message: types.Message, state: FSMContext, db: AsyncS
     await state.set_state(CreateTaskStates.waiting_for_assignee_input)
 
     # Получаем частых исполнителей
-    user = await get_user_by_chat_id_or_username(db, str(message.chat.id))
+    user = await get_user_by_chat_id_or_username(db, chat_id=str(message.chat.id))
     frequent = await get_frequent_assignees(db, user.id)
     if frequent:
         keyboard = get_assignee_keyboard(frequent, t)
@@ -277,6 +280,12 @@ async def finalize_task_creation(message: types.Message, state: FSMContext, db: 
         category_id=data.get("category_id"),
         assignee_id=data.get("assignee_id"),
     )
+
+    # Логируем событие создания
+    await log_task_event(db, task.id, TaskEventTypeEnum.created, user_id=user.id)
+    if task.assignee_id and task.assignee_id != task.created_by_id:
+        await log_task_event(db, task.id, TaskEventTypeEnum.assigned, user_id=user.id)
+    await db.commit()
 
     # Формируем ответ
     priority_value = task.priority.value if hasattr(task.priority, 'value') else task.priority
@@ -472,7 +481,7 @@ async def show_tasks_page(message: types.Message, state: FSMContext, db: AsyncSe
 
         priority_value = task.priority.value if hasattr(task.priority, 'value') else task.priority
         status_value = task.status.value if hasattr(task.status, 'value') else task.status
-        due_date_str = task.due_date.strftime("%d.%m.%Y") if task.due_date else "—"
+        due_date_str = task.due_date.strftime("%d.%m.%Y") if task.due_date else "-"
 
         text = (
             f"📝 {task.title}\n"
@@ -498,12 +507,13 @@ async def show_tasks_page(message: types.Message, state: FSMContext, db: AsyncSe
             )
 
         if task.status not in (TaskStatusEnum.completed, TaskStatusEnum.cancelled, TaskStatusEnum.review):
-            buttons.append(
-                InlineKeyboardButton(
-                    text=t("buttons.complete"),
-                    callback_data=f"complete_task_{task.id}"
+            if task.assignee_id == user.id:
+                buttons.append(
+                    InlineKeyboardButton(
+                        text=t("buttons.complete"),
+                        callback_data=f"complete_task_{task.id}"
+                    )
                 )
-            )
 
         if task.created_by_id == user.id:
             buttons.append(
@@ -512,6 +522,13 @@ async def show_tasks_page(message: types.Message, state: FSMContext, db: AsyncSe
                     callback_data=f"delete_task_{task.id}"
                 )
             )
+
+        buttons.append(
+            InlineKeyboardButton(
+                text=t("buttons.history"),
+                callback_data=f"task_history_{task.id}"
+            )
+        )
 
         if buttons:
             keyboard = InlineKeyboardMarkup(inline_keyboard=[buttons])

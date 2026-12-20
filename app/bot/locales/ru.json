@@ -26,7 +26,8 @@
     "complete": "✅ Выполнить",
     "delete": "🗑️ Удалить",
     "page_prev": "⬅️ Назад",
-    "page_next": "Вперёд ➡️"
+    "page_next": "Вперёд ➡️",
+    "history": "📜 История"
   },
   "start": {
     "task_not_found": "❌ Задача не найдена.",
@@ -150,5 +151,35 @@
   "language": {
     "choose": "🌐 Выберите язык интерфейса:",
     "changed": "✅ Язык изменён на русский."
+  },
+  "celery": {
+    "deadline_expired_creator": "⚠️ Истек срок выполнения задачи:\n📝 {title}\n📅 Срок: {due_date}\n🆔 ID: {task_id}",
+    "deadline_expired_assignee": "⚠️ Истек срок выполнения задачи:\n📝 {title}\n📅 Срок: {due_date}\n🆔 ID: {task_id}\n👤 Назначил задачу: {creator}",
+    "task_assigned": "📩 Вам назначена задача!\n\n📝 {title}\n📄 {description}\n🚨 Приоритет: {priority}\n📅 Срок: {due_date}\n👤 Назначил задачу: {creator}",
+    "task_cancelled_inactivity": "❌ Задача отменена из-за не активности исполнителя.\n\n📝 {title}\n📅 Создана: {created_at}\n👤 Исполнитель: {assignee}\n\nВы можете назначить другого исполнителя.",
+    "assignee_inactive_reminder": "⚠️ Напоминание: исполнитель @{assignee} всё ещё не активировал бота.\n\n📝 {title}\n📅 Создана: {created_at}\n\nЕсли исполнитель не активирует бота в течение 3 дней, задача будет отменена.",
+    "upcoming_deadline": "⏰ Напоминание! До дедлайна задачи осталось меньше 1 часа!\n\n📝 {title}\n📄 {description}\n📅 Срок: {due_date}",
+    "assigned_by": "👤 Назначил задачу: {creator}",
+    "task_assigned_short": "📩 Вам назначена задача: {title}"
+  },
+  "history": {
+    "usage": "❌ Использование: /task_history <ID задачи>",
+    "id_not_number": "❌ ID должен быть числом.",
+    "no_permission": "❌ Нет прав на просмотр истории этой задачи.",
+    "empty": "📭 История задачи пуста.",
+    "header": "📜 История задачи #{task_id}: {title}\n",
+    "event": {
+      "created": "задача создана ({actor})",
+      "assigned": "назначен исполнитель ({actor})",
+      "accepted": "исполнитель {actor} принял задачу",
+      "declined": "исполнитель {actor} отказался от задачи",
+      "completed": "задача выполнена ({actor})",
+      "review_requested": "отправлена на проверку ({actor})",
+      "approved": "задача утверждена ({actor})",
+      "rework": "возвращена на доработку ({actor})",
+      "cancelled": "задача отменена",
+      "cancelled_system": "задача отменена (система)",
+      "archived": "задача архивирована"
+    }
   }
 }

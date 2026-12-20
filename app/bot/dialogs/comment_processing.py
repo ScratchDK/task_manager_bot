@@ -14,13 +14,17 @@ from app.services.task_service import get_task_by_id
 from app.bot.dialogs.states import CommentStates
 from app.bot.dialogs.keyboards import get_confirm_task_keyboard
 
+from app.services.task_event_service import log_task_event
+from app.models.task_event import TaskEventTypeEnum
+
 router = Router()
 
 
 @router.message(CommentStates.waiting_for_comment)
 async def process_processing_comment(message: types.Message, state: FSMContext, db: AsyncSession, t):
     """Принимает комментарий и отправляет задачу на доработку, либо добавляет комментарий при выполнении задачи исполнителем."""
-    comment = message.text.strip()
+    comment = (message.text or "").strip()
+    has_media = bool(message.photo or message.document)
 
     # Получаем ID задачи из состояния
     data = await state.get_data()
@@ -42,6 +46,8 @@ async def process_processing_comment(message: types.Message, state: FSMContext, 
         task.status = TaskStatusEnum.in_progress
         task.review_requested_at = None
         task.completion_comment = None
+        # Логирование
+        await log_task_event(db, task.id, TaskEventTypeEnum.rework, user_id=task.created_by_id, comment=comment)
         await db.commit()
 
         # Уведомляем исполнителя
@@ -69,13 +75,19 @@ async def process_processing_comment(message: types.Message, state: FSMContext, 
 
     elif comment_type == "completion":
         if not comment:
-            await message.answer(t("comments.completion_empty"))
-            return
+            # если есть фото/документ — принимаем, иначе просим
+            if has_media:
+                comment = "[media]"  # или "[photo]" или "[document]"
+            else:
+                await message.answer(t("comments.completion_empty"))
+                return
 
         # Исполнитель выполнил задачу, отправляем на проверку
         task.status = TaskStatusEnum.review
         task.review_requested_at = datetime.now()
         task.completion_comment = comment  # Комментарий исполнителя при выполнении задачи
+        # Логирование
+        await log_task_event(db, task.id, TaskEventTypeEnum.review_requested, user_id=task.assignee_id, comment=comment)
         await db.commit()
 
         # Уведомляем создателя с кнопками
