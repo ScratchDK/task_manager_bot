@@ -18,22 +18,23 @@
     "priority_high": "🔴 Высокий",
     "priority_medium": "🟡 Средний",
     "priority_low": "🟢 Низкий",
-    "due_in_hour": "📅 Через час",
-    "due_tomorrow": "📅 Завтра",
-    "due_in_3_days": "📅 Через 3 дня",
-    "due_in_week": "📅 Через неделю",
+    "due_in_hour": "\uD83D\uDDD3\uFE0F Через час",
+    "due_tomorrow": "\uD83D\uDDD3\uFE0F Завтра",
+    "due_in_3_days": "\uD83D\uDDD3\uFE0F Через 3 дня",
+    "due_in_week": "\uD83D\uDDD3\uFE0F Через неделю",
     "skip": "⬅️ Пропустить",
     "complete": "✅ Выполнить",
     "delete": "🗑️ Удалить",
     "page_prev": "⬅️ Назад",
     "page_next": "Вперёд ➡️",
-    "history": "📜 История"
+    "history": "📜 История",
+    "cancel": "❌ Отмена"
   },
   "start": {
     "task_not_found": "❌ Задача не найдена.",
     "not_assignee": "❌ Вы не являетесь исполнителем этой задачи.",
     "already_completed": "❌ Эта задача уже выполнена или отменена.",
-    "assigned_header": "✅ Вы назначены исполнителем задачи!\n\n📝 {title}\n📄 {description}\n🚨 Приоритет: {priority}\n📅 Срок: {due_date}\n👤 Создатель: {creator}\n🆔 ID: {task_id}",
+    "assigned_header": "✅ Вы назначены исполнителем задачи!\n\n📝 {title}\n📄 {description}\n🚨 Приоритет: {priority}\n\uD83D\uDDD3\uFE0F Срок: {due_date}\n👤 Создатель: {creator}\n🆔 ID: {task_id}",
     "welcome": "👋 Привет, {name}!\n\n✅ Ты успешно зарегистрирован!\n🆔 Твой ID: {chat_id}\n\n",
     "menu": "Используй команды:\n/new_task - ➕ Создать задачу\n/my_tasks - 📋 Мои задачи\n/categories - 🏷️ Категории\n/language - 🌐 Язык\n/help - ❓ Помощь"
   },
@@ -59,7 +60,7 @@
   "tasks": {
     "title_prompt": "📝 Введите заголовок задачи:",
     "description_prompt": "📄 Введите описание (можно пропустить, отправьте '-' )",
-    "due_date_prompt": "📅 Укажите дату выполнения: 📅",
+    "due_date_prompt": "\uD83D\uDDD3\uFE0F Укажите дату выполнения: \uD83D\uDDD3\uFE0F",
     "priority_prompt": "🚨 Выберите приоритет: 🔴🟡🟢",
     "invalid_date_format": "⚠️ Неверный формат. Используйте ДД-ММ-ГГГГ или выберите из кнопок.",
     "use_buttons": "⚠️ Пожалуйста, используйте кнопки для выбора ниже 👇",
@@ -70,9 +71,9 @@
     "assignee_found": "👤 Найден пользователь: {name} (ID: {chat_id})\nНазначить его исполнителем?",
     "assignee_self": "Вы (создатель)",
     "assignee_inactive": "👤 Данный пользователь: {username} (ID: {chat_id}),\nне активировал свою учетную запись в task manager bot.\nВы можете оправить ему уведомление, сформировать и скопировать его по кнопке ниже👇 или вернуться в меню",
-    "assigned_notification": "📩 Вам назначена задача!\n\n📝 {title}\n📄 {description}\n🚨 Приоритет: {priority}\n📅 Срок: {due_date}\n👤 Назначил задачу: {creator}",
+    "assigned_notification": "📩 Вам назначена задача!\n\n📝 {title}\n📄 {description}\n🚨 Приоритет: {priority}\n\uD83D\uDDD3\uFE0F Срок: {due_date}\n👤 Назначил задачу: {creator}",
     "notify_failed": "ℹ️ Задача создана, но не удалось уведомить исполнителя.\nВозможно, пользователь ещё не начал диалог с ботом.",
-    "created": "✅ Задача создана!\n\n📝 {title}\n📄 {description}\n🚨 Приоритет: {priority}\n📅 Срок: {due_date}\n👤 Исполнитель: {assignee}\n🆔 ID: {task_id}",
+    "created": "✅ Задача создана!\n\n📝 {title}\n📄 {description}\n🚨 Приоритет: {priority}\n\uD83D\uDDD3\uFE0F Срок: {due_date}\n👤 Исполнитель: {assignee}\n🆔 ID: {task_id}",
     "delete_usage": "❌ Использование: /delete_task <ID задачи>",
     "delete_id_not_number": "❌ ID должен быть числом.",
     "deleted": "✅ Задача #{task_id} удалена.",
@@ -83,7 +84,8 @@
     "due_date_label": "Срок",
     "not_found": "❌ Задача не найдена.",
     "not_found_alert": "❌ Задача не найдена",
-    "choose_action": "Выберите действие:"
+    "choose_action": "Выберите действие:",
+    "task_was_cancelled": "{creator} сам отменил задачу:\n {title}!"
   },
   "errors": {
     "user_not_found": "❌ Пользователь не найден.",
@@ -131,12 +133,13 @@
     "task_declined_notification": "❌ Исполнитель {name} отказался от задачи\n\n📝 {title}\n🆔 ID: {task_id}\n\nВы можете назначить другого исполнителя.",
     "task_declined_by_you": "❌ Вы отказались от задачи: {title}",
     "translated_task": "🌐 Перевод задачи:\n\n📝 {title}\n📄 {description}",
-    "translated_alert": "✅ Переведено"
+    "translated_alert": "✅ Переведено",
+    "task_cancelled_suffix": "Задача была отменена!"
   },
   "copy": {
     "choose_option": "Выберите вариант ниже для продолжения👇",
     "choose_option_no_button": "Выберите вариант ниже для продолжения👇\n\n🆔 ID исполнителя: {chat_id}\nСкопируйте ID и напишите ему вручную.",
-    "message_text": "👋 Привет! Пользователь {creator} назначил тебе задачу.\n\n📝 Название: {title}\n📄 Описание: {description}\n🚨 Приоритет: {priority}\n📅 Срок: {due_date}\n\nЗапусти бота, чтобы принять задачу: https://t.me/{bot_username}?start=task_{task_id}\nЛибо проигнорируй данное сообщение.",
+    "message_text": "👋 Привет! Пользователь {creator} назначил тебе задачу.\n\n📝 Название: {title}\n📄 Описание: {description}\n🚨 Приоритет: {priority}\n\uD83D\uDDD3\uFE0F Срок: {due_date}\n\nЗапусти бота, чтобы принять задачу: https://t.me/{bot_username}?start=task_{task_id}\nЛибо проигнорируй данное сообщение.",
     "copied_alert": "📋 Текст скопирован!",
     "copy_below": "📋 Скопируйте текст ниже:\n\n```\n{text}\n```"
   },
@@ -153,12 +156,12 @@
     "changed": "✅ Язык изменён на русский."
   },
   "celery": {
-    "deadline_expired_creator": "⚠️ Истек срок выполнения задачи:\n📝 {title}\n📅 Срок: {due_date}\n🆔 ID: {task_id}",
-    "deadline_expired_assignee": "⚠️ Истек срок выполнения задачи:\n📝 {title}\n📅 Срок: {due_date}\n🆔 ID: {task_id}\n👤 Назначил задачу: {creator}",
-    "task_assigned": "📩 Вам назначена задача!\n\n📝 {title}\n📄 {description}\n🚨 Приоритет: {priority}\n📅 Срок: {due_date}\n👤 Назначил задачу: {creator}",
-    "task_cancelled_inactivity": "❌ Задача отменена из-за не активности исполнителя.\n\n📝 {title}\n📅 Создана: {created_at}\n👤 Исполнитель: {assignee}\n\nВы можете назначить другого исполнителя.",
-    "assignee_inactive_reminder": "⚠️ Напоминание: исполнитель @{assignee} всё ещё не активировал бота.\n\n📝 {title}\n📅 Создана: {created_at}\n\nЕсли исполнитель не активирует бота в течение 3 дней, задача будет отменена.",
-    "upcoming_deadline": "⏰ Напоминание! До дедлайна задачи осталось меньше 1 часа!\n\n📝 {title}\n📄 {description}\n📅 Срок: {due_date}",
+    "deadline_expired_creator": "⚠️ Истек срок выполнения задачи:\n📝 {title}\n\uD83D\uDDD3\uFE0F Срок: {due_date}\n🆔 ID: {task_id}",
+    "deadline_expired_assignee": "⚠️ Истек срок выполнения задачи:\n📝 {title}\n\uD83D\uDDD3\uFE0F Срок: {due_date}\n🆔 ID: {task_id}\n👤 Назначил задачу: {creator}",
+    "task_assigned": "📩 Вам назначена задача!\n\n📝 {title}\n📄 {description}\n🚨 Приоритет: {priority}\n\uD83D\uDDD3\uFE0F Срок: {due_date}\n👤 Назначил задачу: {creator}",
+    "task_cancelled_inactivity": "❌ Задача отменена из-за не активности исполнителя.\n\n📝 {title}\n\uD83D\uDDD3\uFE0F Создана: {created_at}\n👤 Исполнитель: {assignee}\n\nВы можете назначить другого исполнителя.",
+    "assignee_inactive_reminder": "⚠️ Напоминание: исполнитель @{assignee} всё ещё не активировал бота.\n\n📝 {title}\n\uD83D\uDDD3\uFE0F Создана: {created_at}\n\nЕсли исполнитель не активирует бота в течение 3 дней, задача будет отменена.",
+    "upcoming_deadline": "⏰ Напоминание! До дедлайна задачи осталось меньше 1 часа!\n\n📝 {title}\n📄 {description}\n\uD83D\uDDD3\uFE0F Срок: {due_date}",
     "assigned_by": "👤 Назначил задачу: {creator}",
     "task_assigned_short": "📩 Вам назначена задача: {title}"
   },

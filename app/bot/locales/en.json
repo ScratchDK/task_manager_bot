@@ -18,22 +18,23 @@
     "priority_high": "🔴 High",
     "priority_medium": "🟡 Medium",
     "priority_low": "🟢 Low",
-    "due_in_hour": "📅 In an hour",
-    "due_tomorrow": "📅 Tomorrow",
-    "due_in_3_days": "📅 In 3 days",
-    "due_in_week": "📅 In a week",
+    "due_in_hour": "\uD83D\uDDD3\uFE0F In an hour",
+    "due_tomorrow": "\uD83D\uDDD3\uFE0F Tomorrow",
+    "due_in_3_days": "\uD83D\uDDD3\uFE0F In 3 days",
+    "due_in_week": "\uD83D\uDDD3\uFE0F In a week",
     "skip": "⬅️ Skip",
     "complete": "✅ Complete",
     "delete": "🗑️ Delete",
     "page_prev": "⬅️ Back",
     "page_next": "Next ➡️",
-    "history": "📜 History"
+    "history": "📜 History",
+    "cancel": "❌ Cancel"
   },
   "start": {
     "task_not_found": "❌ Task not found.",
     "not_assignee": "❌ You are not the assignee of this task.",
     "already_completed": "❌ This task is already completed or cancelled.",
-    "assigned_header": "✅ You have been assigned a task!\n\n📝 {title}\n📄 {description}\n🚨 Priority: {priority}\n📅 Due: {due_date}\n👤 Creator: {creator}\n🆔 ID: {task_id}",
+    "assigned_header": "✅ You have been assigned a task!\n\n📝 {title}\n📄 {description}\n🚨 Priority: {priority}\n\uD83D\uDDD3\uFE0F Due: {due_date}\n👤 Creator: {creator}\n🆔 ID: {task_id}",
     "welcome": "👋 Hi, {name}!\n\n✅ You are registered!\n🆔 Your ID: {chat_id}\n\n",
     "menu": "Use commands:\n/new_task - ➕ Create task\n/my_tasks - 📋 My tasks\n/categories - 🏷️ Categories\n/language - 🌐 Language\n/help - ❓ Help"
   },
@@ -59,7 +60,7 @@
   "tasks": {
     "title_prompt": "📝 Enter task title:",
     "description_prompt": "📄 Enter description (or send '-' to skip)",
-    "due_date_prompt": "📅 Set due date: 📅",
+    "due_date_prompt": "\uD83D\uDDD3\uFE0F Set due date: \uD83D\uDDD3\uFE0F",
     "priority_prompt": "🚨 Choose priority: 🔴🟡🟢",
     "invalid_date_format": "⚠️ Invalid format. Use DD-MM-YYYY or choose from buttons.",
     "use_buttons": "⚠️ Please use the buttons below 👇",
@@ -70,9 +71,9 @@
     "assignee_found": "👤 User found: {name} (ID: {chat_id})\nAssign as assignee?",
     "assignee_self": "You (creator)",
     "assignee_inactive": "👤 This user: {username} (ID: {chat_id}),\nhas not activated their account in task manager bot.\nYou can send them a notification, form and copy it via the button below👇 or return to menu",
-    "assigned_notification": "📩 You have been assigned a task!\n\n📝 {title}\n📄 {description}\n🚨 Priority: {priority}\n📅 Due: {due_date}\n👤 Assigned by: {creator}",
+    "assigned_notification": "📩 You have been assigned a task!\n\n📝 {title}\n📄 {description}\n🚨 Priority: {priority}\n\uD83D\uDDD3\uFE0F Due: {due_date}\n👤 Assigned by: {creator}",
     "notify_failed": "ℹ️ Task created, but failed to notify assignee.\nThe user may not have started the bot yet.",
-    "created": "✅ Task created!\n\n📝 {title}\n📄 {description}\n🚨 Priority: {priority}\n📅 Due: {due_date}\n👤 Assignee: {assignee}\n🆔 ID: {task_id}",
+    "created": "✅ Task created!\n\n📝 {title}\n📄 {description}\n🚨 Priority: {priority}\n\uD83D\uDDD3\uFE0F Due: {due_date}\n👤 Assignee: {assignee}\n🆔 ID: {task_id}",
     "delete_usage": "❌ Usage: /delete_task <task ID>",
     "delete_id_not_number": "❌ ID must be a number.",
     "deleted": "✅ Task #{task_id} deleted.",
@@ -131,12 +132,13 @@
     "task_declined_notification": "❌ Assignee {name} declined the task\n\n📝 {title}\n🆔 ID: {task_id}\n\nYou can assign another assignee.",
     "task_declined_by_you": "❌ You declined the task: {title}",
     "translated_task": "🌐 Task translation:\n\n📝 {title}\n📄 {description}",
-    "translated_alert": "✅ Translated"
+    "translated_alert": "✅ Translated",
+    "task_cancelled_suffix": "The task was cancelled!"
   },
   "copy": {
     "choose_option": "Choose an option below to continue👇",
     "choose_option_no_button": "Choose an option below to continue👇\n\n🆔 Assignee ID: {chat_id}\nCopy the ID and write to them manually.",
-    "message_text": "👋 Hi! User {creator} assigned you a task.\n\n📝 Title: {title}\n📄 Description: {description}\n🚨 Priority: {priority}\n📅 Due: {due_date}\n\nStart the bot to accept the task: https://t.me/{bot_username}?start=task_{task_id}\nOr ignore this message.",
+    "message_text": "👋 Hi! User {creator} assigned you a task.\n\n📝 Title: {title}\n📄 Description: {description}\n🚨 Priority: {priority}\n\uD83D\uDDD3\uFE0F Due: {due_date}\n\nStart the bot to accept the task: https://t.me/{bot_username}?start=task_{task_id}\nOr ignore this message.",
     "copied_alert": "📋 Text copied!",
     "copy_below": "📋 Copy the text below:\n\n```\n{text}\n```"
   },
@@ -153,12 +155,12 @@
     "changed": "✅ Language changed to English."
   },
   "celery": {
-    "deadline_expired_creator": "⚠️ Task deadline expired:\n📝 {title}\n📅 Due: {due_date}\n🆔 ID: {task_id}",
-    "deadline_expired_assignee": "⚠️ Task deadline expired:\n📝 {title}\n📅 Due: {due_date}\n🆔 ID: {task_id}\n👤 Assigned by: {creator}",
-    "task_assigned": "📩 You have been assigned a task!\n\n📝 {title}\n📄 {description}\n🚨 Priority: {priority}\n📅 Due: {due_date}\n👤 Assigned by: {creator}",
-    "task_cancelled_inactivity": "❌ Task cancelled due to assignee inactivity.\n\n📝 {title}\n📅 Created: {created_at}\n👤 Assignee: {assignee}\n\nYou can assign another assignee.",
-    "assignee_inactive_reminder": "⚠️ Reminder: assignee @{assignee} still hasn't activated the bot.\n\n📝 {title}\n📅 Created: {created_at}\n\nIf the assignee doesn't activate the bot within 3 days, the task will be cancelled.",
-    "upcoming_deadline": "⏰ Reminder! Less than 1 hour left until the deadline!\n\n📝 {title}\n📄 {description}\n📅 Due: {due_date}",
+    "deadline_expired_creator": "⚠️ Task deadline expired:\n📝 {title}\n\uD83D\uDDD3\uFE0F Due: {due_date}\n🆔 ID: {task_id}",
+    "deadline_expired_assignee": "⚠️ Task deadline expired:\n📝 {title}\n\uD83D\uDDD3\uFE0F Due: {due_date}\n🆔 ID: {task_id}\n👤 Assigned by: {creator}",
+    "task_assigned": "📩 You have been assigned a task!\n\n📝 {title}\n📄 {description}\n🚨 Priority: {priority}\n\uD83D\uDDD3\uFE0F Due: {due_date}\n👤 Assigned by: {creator}",
+    "task_cancelled_inactivity": "❌ Task cancelled due to assignee inactivity.\n\n📝 {title}\n\uD83D\uDDD3\uFE0F Created: {created_at}\n👤 Assignee: {assignee}\n\nYou can assign another assignee.",
+    "assignee_inactive_reminder": "⚠️ Reminder: assignee @{assignee} still hasn't activated the bot.\n\n📝 {title}\n\uD83D\uDDD3\uFE0F Created: {created_at}\n\nIf the assignee doesn't activate the bot within 3 days, the task will be cancelled.",
+    "upcoming_deadline": "⏰ Reminder! Less than 1 hour left until the deadline!\n\n📝 {title}\n📄 {description}\n\uD83D\uDDD3\uFE0F Due: {due_date}",
     "assigned_by": "👤 Assigned by: {creator}",
     "task_assigned_short": "📩 You have been assigned a task: {title}"
   },

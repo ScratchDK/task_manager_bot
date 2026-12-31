@@ -180,6 +180,7 @@ async def process_category(message: types.Message, state: FSMContext, db: AsyncS
     await ask_for_assignee(message, state, db, t)
 
 
+# TODO: Реализовать выбор и контактов
 async def ask_for_assignee(message: types.Message, state: FSMContext, db: AsyncSession, t):
     """Спрашивает пользователя, кому назначить задачу."""
     await state.set_state(CreateTaskStates.waiting_for_assignee_input)
@@ -220,20 +221,22 @@ async def process_assignee_input(message: types.Message, state: FSMContext, db: 
     # Ищем пользователя
     if text.isdigit():
         user = await get_user_by_chat_id_or_username(db, chat_id=text)
+        if not user:
+            # Создаем не активного пользователя автоматически
+            user = User(
+                telegram_chat_id=text,  # ID
+                username=None,
+                first_name=None,
+                is_active=False,  # Не активен
+            )
+            db.add(user)
+            await db.commit()
+            await db.refresh(user)
     else:
         user = await get_user_by_chat_id_or_username(db, username=text)
-
-    if not user:
-        # Создаем не активного пользователя автоматически
-        user = User(
-            telegram_chat_id=text,  # ID
-            username=None,
-            first_name=None,
-            is_active=False,  # Не активен
-        )
-        db.add(user)
-        await db.commit()
-        await db.refresh(user)
+        if not user:
+            await MessageManager.add_and_send(state, message, t("tasks.assignee_not_found"))
+            return
 
         logger.info(f"Создан новый пользователь с ID {text} (не активен)")
 
@@ -388,6 +391,7 @@ async def delete_task_command(message: types.Message, state: FSMContext, db: Asy
         await message.answer(t("tasks.delete_failed", task_id=task_id))
 
 
+# TODO: Разделить как то свои задачи, задачи исполнителям и привычки (на будущее). Внутри my_tasks или разные разделы?!
 # --- Просмотр задач /my_tasks ---
 @router.message(Command("my_tasks"))
 async def list_tasks(message: types.Message, state: FSMContext, db: AsyncSession, t):
@@ -436,7 +440,6 @@ async def show_tasks_page(message: types.Message, state: FSMContext, db: AsyncSe
     page_task_ids = task_ids[start:end]
 
     # --- Шапка с пагинацией ---
-
     nav_buttons = []
     if page > 0:
         nav_buttons.append(
@@ -456,8 +459,9 @@ async def show_tasks_page(message: types.Message, state: FSMContext, db: AsyncSe
     nav_keyboard = InlineKeyboardMarkup(inline_keyboard=keyboard_rows)
 
     header = t("tasks.list_header", start=start + 1, end=min(end, total), total=total)
-    header_msg = await message.answer(header, reply_markup=nav_keyboard)
-    await MessageManager.add_message(state, header_msg)
+    if total > 5:
+        header_msg = await message.answer(header, reply_markup=nav_keyboard)
+        await MessageManager.add_message(state, header_msg)
 
     # i18n: словари заменены на переводы
     priority_display = {
@@ -483,12 +487,17 @@ async def show_tasks_page(message: types.Message, state: FSMContext, db: AsyncSe
         status_value = task.status.value if hasattr(task.status, 'value') else task.status
         due_date_str = task.due_date.strftime("%d.%m.%Y") if task.due_date else "-"
 
+        assignee = task.assignee.username or task.assignee.telegram_chat_id
+
         text = (
             f"📝 {task.title}\n"
             f"{priority_display.get(priority_value, t('priority.medium'))} | {status_display.get(status_value, t('status.pending'))}\n"
             f"📅 {t('tasks.due_date_label')}: {due_date_str}\n"
             f"🆔 ID: {task.id}\n"
         )
+
+        if task.assignee_id != task.created_by_id:
+            text = f"👤 Исполнитель: {assignee}\n" + text
 
         if task.description:
             short_desc = task.description[:50] + "..." if len(task.description) > 50 else task.description
@@ -514,6 +523,13 @@ async def show_tasks_page(message: types.Message, state: FSMContext, db: AsyncSe
                         callback_data=f"complete_task_{task.id}"
                     )
                 )
+            else:
+                buttons.append(
+                    InlineKeyboardButton(
+                        text=t("buttons.cancel"),
+                        callback_data=f"cancel_task_{task.id}"
+                    )
+                )
 
         if task.created_by_id == user.id:
             buttons.append(
@@ -537,6 +553,10 @@ async def show_tasks_page(message: types.Message, state: FSMContext, db: AsyncSe
             sent = await message.answer(text)
 
         await MessageManager.add_message(state, sent)
+
+    if total > 5:
+        header_msg = await message.answer(header, reply_markup=nav_keyboard)
+        await MessageManager.add_message(state, header_msg)
 
 
 # TODO: Пока не понятно почему не работает так как описано в инструкции, потом разобраться!
