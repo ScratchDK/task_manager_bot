@@ -130,18 +130,22 @@ async def _check_inactive_assignees_async():
             # Проверяем, активен ли исполнитель
             if assignee.is_active:
                 # Исполнитель активировался - отправляем уведомление на его языке
-                await bot.send_message(
-                    chat_id=assignee.telegram_chat_id,
-                    text=get_text(
-                        assignee.language,
-                        "celery.task_assigned",
-                        title=task.title,
-                        description=task.description or get_text(assignee.language, "common.no_description"),
-                        priority=task.priority,
-                        due_date=task.due_date.strftime('%d.%m.%Y') if task.due_date else get_text(assignee.language, "common.not_set"),
-                        creator=task.created_by.username or task.created_by.telegram_chat_id,
+                try:
+                    await bot.send_message(
+                        chat_id=assignee.telegram_chat_id,
+                        text=get_text(
+                            assignee.language,
+                            "celery.task_assigned",
+                            title=task.title,
+                            description=task.description or get_text(assignee.language, "common.no_description"),
+                            priority=task.priority,
+                            due_date=task.due_date.strftime('%d.%m.%Y') if task.due_date else get_text(assignee.language, "common.not_set"),
+                            creator=task.created_by.username or task.created_by.telegram_chat_id,
+                        )
                     )
-                )
+                except Exception as e:
+                    logger.error(f"Не удалось уведомить исполнителя {assignee.id}: {e}")
+
                 # Помечаем, что уведомление отправлено
                 # TODO: Потом добавить: task.last_notification_sent = datetime.now()
                 task.notification_attempts += 1
@@ -161,30 +165,37 @@ async def _check_inactive_assignees_async():
                     # Уведомляем создателя - на его языке
                     creator = task.created_by
                     if creator:
-                        await bot.send_message(
-                            chat_id=creator.telegram_chat_id,
-                            text=get_text(
-                                creator.language,
-                                "celery.task_cancelled_inactivity",
-                                title=task.title,
-                                created_at=task.created_at.strftime('%d.%m.%Y'),
-                                assignee=assignee.username or assignee.first_name,
-                            )
-                        )
-                else:
-                    if task.notification_attempts % 24 == 0:  # Раз в день уведомляем создателя задачи
-                        creator = task.created_by
-                        if creator:
+                        try:
                             await bot.send_message(
                                 chat_id=creator.telegram_chat_id,
                                 text=get_text(
                                     creator.language,
-                                    "celery.assignee_inactive_reminder",
-                                    assignee=assignee.username or assignee.first_name,
+                                    "celery.task_cancelled_inactivity",
                                     title=task.title,
                                     created_at=task.created_at.strftime('%d.%m.%Y'),
+                                    assignee=assignee.username or assignee.first_name,
                                 )
                             )
+                        except Exception as e:
+                            logger.error(f"Не удалось уведомить создателя {creator.id}: {e}")
+
+                else:
+                    if task.notification_attempts % 24 == 0:  # Раз в день уведомляем создателя задачи
+                        creator = task.created_by
+                        if creator:
+                            try:
+                                await bot.send_message(
+                                    chat_id=creator.telegram_chat_id,
+                                    text=get_text(
+                                        creator.language,
+                                        "celery.assignee_inactive_reminder",
+                                        assignee=assignee.username or assignee.first_name,
+                                        title=task.title,
+                                        created_at=task.created_at.strftime('%d.%m.%Y'),
+                                    )
+                                )
+                            except Exception as e:
+                                logger.error(f"Не удалось уведомить создателя {creator}: {e}")
 
                     task.notification_attempts += 1
                     await db.commit()
@@ -240,9 +251,12 @@ async def _check_upcoming_deadlines_async():
                     creator=creator_name,
                 )
 
-            await bot.send_message(
-                chat_id=assignee.telegram_chat_id,
-                text=text
-            )
+            try:
+                await bot.send_message(
+                    chat_id=assignee.telegram_chat_id,
+                    text=text
+                )
+            except Exception as e:
+                logger.error(f"Не удалось уведомить исполнителя {assignee.id}: {e}")
 
         logger.info(f"Уведомления о скором дедлайне отправлены для {len(tasks)} задач")

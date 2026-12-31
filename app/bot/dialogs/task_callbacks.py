@@ -1,4 +1,5 @@
 from datetime import datetime
+from app.bot.i18n import get_text
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -139,6 +140,9 @@ async def rework_task(callback: types.CallbackQuery, state: FSMContext, t):
     """Запрашивает комментарий для доработки."""
     task_id = int(callback.data.split("_")[2])
 
+    # Очищаем сообщения (уведомление + список, если есть)
+    await MessageManager.clear_all_and_state(callback.message, state)
+
     # Сохраняем ID задачи в состояние и тип ожидаемого комментария
     await state.update_data(task_id=task_id, type_comment="rework")
 
@@ -205,7 +209,7 @@ async def assignee_fast_selected(callback: types.CallbackQuery, state: FSMContex
     """Выбор частого исполнителя."""
     user_id = int(callback.data.split("_")[2])
 
-    user = await get_user_by_chat_id_or_username(db, chat_id=user_id)
+    user = await db.get(User, user_id)
     if not user:
         await callback.answer(t("errors.user_not_found"), show_alert=True)
         return
@@ -324,6 +328,7 @@ async def translate_task(callback: types.CallbackQuery, state: FSMContext, db: A
     """Переводит задачу на язык указанный в профиле текущего пользователя."""
     task_id = int(callback.data.split("_")[2])
 
+    # TODO: Убрать повторы проверок в каждом хендлере
     task = await get_task_by_id(db, task_id)
     if not task:
         await callback.answer(t("tasks.not_found_alert"), show_alert=True)
@@ -348,3 +353,70 @@ async def translate_task(callback: types.CallbackQuery, state: FSMContext, db: A
     )
     await MessageManager.add_message(state, sent)
     await callback.answer(t("callbacks.translated_alert"))  # Сброс "часиков в тг"
+
+
+@router.callback_query(lambda c: c.data.startswith("cancel_task_"))
+async def cancel_task(callback: types.CallbackQuery, state: FSMContext, db: AsyncSession, t):
+    """Отмена задачи создателем."""
+    task_id = int(callback.data.split("_")[2])
+
+    task = await get_task_by_id(db, task_id)
+    if not task:
+        await callback.answer(t("tasks.not_found_alert"), show_alert=True)
+        return
+
+    user = await get_user_by_chat_id_or_username(db, chat_id=str(callback.from_user.id))
+    if not user:
+        await callback.answer(t("errors.user_not_found"), show_alert=True)
+        return
+
+    # Если исполнитель принял задачу, даем возможность создателю отменить её.
+    if task.status in [TaskStatusEnum.in_progress, TaskStatusEnum.pending]:
+        task.status = TaskStatusEnum.cancelled
+        await log_task_event(db, task.id, TaskEventTypeEnum.cancelled, user_id=user.id, comment="cancelled by creator")
+        await db.commit()
+
+        text_for_assignee = get_text(
+            task.assignee.language,
+            "tasks.task_was_cancelled",
+            title=task.title,
+            creator=task.created_by.username or task.created_by.telegram_chat_id,
+        )
+
+        if task.assignee.is_active:
+            await bot.send_message(
+                chat_id=task.assignee.telegram_chat_id,
+                text=text_for_assignee,
+            )
+
+        # TODO: Пока как заглушка с дублем кода из crud_tasks
+        # После отмены - обновляем сообщение задачи (статус "Отменена")
+        priority_value = task.priority.value if hasattr(task.priority, 'value') else task.priority
+        status_value = task.status.value if hasattr(task.status, 'value') else task.status
+        due_date_str = task.due_date.strftime("%d.%m.%Y") if task.due_date else "—"
+
+        priority_display = {
+            "high": t("priority.high"),
+            "medium": t("priority.medium"),
+            "low": t("priority.low"),
+        }
+        status_display = {
+            "pending": t("status.pending"),
+            "in_progress": t("status.in_progress"),
+            "review": t("status.review"),
+            "completed": t("status.completed"),
+            "cancelled": t("status.cancelled"),
+        }
+
+        text = (
+            f"📝 {task.title}\n"
+            f"{priority_display.get(priority_value, t('priority.medium'))} | {status_display.get(status_value, t('status.cancelled'))}\n"
+            f"📅 {t('tasks.due_date_label')}: {due_date_str}\n"
+            f"🆔 ID: {task.id}\n"
+        )
+        if task.description:
+            short_desc = task.description[:50] + "..." if len(task.description) > 50 else task.description
+            text += f"📄 {short_desc}\n"
+
+        await callback.message.edit_text(text, reply_markup=None)
+        await callback.answer(t("callbacks.task_cancelled_alert"))
